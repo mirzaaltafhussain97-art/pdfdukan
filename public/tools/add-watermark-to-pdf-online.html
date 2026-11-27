@@ -29,7 +29,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>window.addEventListener('DOMContentLoaded',function(){if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';});</script>
-<link rel="stylesheet" href="../css/style.css?v=20261127a">
+<link rel="stylesheet" href="../css/style.css?v=20261127b">
 <style>
 [hidden]{display:none!important}
 /* ── Add watermark ── */
@@ -56,7 +56,7 @@
 .wm-right{display:flex;flex-direction:column;gap:8px}
 .wm-seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--border);border-radius:10px;overflow:hidden}
 .wm-seg button{border:0;background:var(--card);padding:10px;font-weight:700;cursor:pointer;color:var(--text-2)}
-.wm-seg button.on{background:var(--primary);color:#fff}
+.wm-seg button.on{background:var(--primary-fill);color:#fff}
 .wm-l{font-size:12.5px;font-weight:700;color:var(--text-2);margin-top:6px}
 .wm-in{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);font-size:14px;box-sizing:border-box}
 .wm-row2{display:flex;gap:6px;margin-top:6px;align-items:center}
@@ -70,7 +70,7 @@
 .wm-posrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .wm-pos{display:grid;grid-template-columns:repeat(3,26px);gap:4px}
 .wm-pos button{width:26px;height:26px;min-height:0;min-width:0;border:1px solid var(--border);border-radius:6px;background:var(--card);cursor:pointer;padding:0}
-.wm-pos button.on{background:var(--primary);border-color:var(--primary)}
+.wm-pos button.on{background:var(--primary-fill);border-color:var(--primary)}
 .wm-pos button:disabled{opacity:.35;cursor:default}
 .wm-chk,.wm-radio label{font-size:13px;color:var(--text-2);display:flex;align-items:center;gap:6px;cursor:pointer}
 .wm-radio{display:flex;gap:14px;flex-wrap:wrap}

@@ -35,7 +35,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>window.addEventListener('DOMContentLoaded',function(){if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';});</script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.14.0/Sortable.min.js"></script>
-<link rel="stylesheet" href="../css/style.css?v=20261127a">
+<link rel="stylesheet" href="../css/style.css?v=20261127b">
 <style>
 /* ── Organize PDF pages ── */
 [hidden]{display:none!important}
@@ -67,7 +67,7 @@
 .org-frame img{position:absolute;left:50%;top:50%;transform-origin:center;display:block;transition:transform .2s;background:#fff}
 .org-blank{position:absolute;inset:0;background:#fff}
 .org-blank.big{position:static;width:min(60vw,420px);aspect-ratio:1/1.414;box-shadow:0 1px 6px rgba(0,0,0,.2)}
-.org-turn{position:absolute;top:4px;right:4px;background:var(--primary);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px}
+.org-turn{position:absolute;top:4px;right:4px;background:var(--primary-fill);color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:2px 6px}
 .org-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;font-size:12px;color:var(--text-3)}
 .org-meta b{font-size:13px;color:var(--text)}
 .org-meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -78,7 +78,7 @@
 .org-check{position:absolute;top:6px;left:6px;z-index:2;width:24px;height:24px;cursor:pointer}
 .org-check input{position:absolute;opacity:0;width:24px;height:24px;margin:0;cursor:pointer}
 .org-check span{display:block;width:22px;height:22px;border:2px solid var(--border);border-radius:6px;background:var(--card)}
-.org-check input:checked+span{background:var(--primary);border-color:var(--primary)}
+.org-check input:checked+span{background:var(--primary-fill);border-color:var(--primary)}
 .org-check input:checked+span::after{content:'✓';display:block;color:#fff;font-size:14px;font-weight:900;text-align:center;line-height:18px}
 .org-check input:focus-visible+span{box-shadow:0 0 0 3px rgba(255,99,51,.35)}
 .org-view{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -114,7 +114,7 @@
 .tool-hero.crop-hero .tool-hero-copy{position:relative;z-index:1}
 .tool-hero.crop-hero .tool-feature-visual{display:block;width:100%;max-height:210px;object-fit:contain;position:relative;z-index:1}
 @media(max-width:720px){.tool-hero.crop-hero{grid-template-columns:1fr;text-align:center}.tool-hero.crop-hero .tool-feature-visual{max-height:170px}}
-.org-grid::-webkit-scrollbar{width:10px}.org-grid::-webkit-scrollbar-thumb{background:var(--primary);border-radius:8px}
+.org-grid::-webkit-scrollbar{width:10px}.org-grid::-webkit-scrollbar-thumb{background:var(--primary-fill);border-radius:8px}
 @media(max-width:640px){.org-grid{max-height:65vh}}
 </style>
 <meta name="theme-color" content="#ff6333">

@@ -36,7 +36,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>window.addEventListener('DOMContentLoaded',function(){if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';});</script>
-<link rel="stylesheet" href="../css/style.css?v=20261127a">
+<link rel="stylesheet" href="../css/style.css?v=20261127b">
 <style>
 /* ── PDF to Image ── */
 [hidden]{display:none!important}
@@ -111,11 +111,11 @@
 .p2-canvas{display:flex;align-items:center;justify-content:center;min-height:140px}
 .p2-canvas canvas{max-width:100%;height:auto;box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .p2-check{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;background:#fff;border:2px solid #cfcfcf;color:transparent;z-index:1}
-.p2-thumb.sel .p2-check{background:var(--primary);border-color:var(--primary);color:#fff}
+.p2-thumb.sel .p2-check{background:var(--primary-fill);border-color:var(--primary);color:#fff}
 .p2-thumb:not(.sel) .p2-canvas{opacity:.55}
 .p2-thumb-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;font-size:12px;font-weight:700;color:var(--text-2)}
 .p2-save{background:none;border:1px solid var(--primary);color:var(--primary);border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer}
-.p2-save:hover{background:var(--primary);color:#fff}
+.p2-save:hover{background:var(--primary-fill);color:#fff}
 .p2-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media(max-width:560px){.p2-stats{grid-template-columns:1fr 1fr}.p2-stats .cz-sum-box:last-child{grid-column:1/-1}}
 .cz-sum-box{background:var(--card-2);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;min-width:0}

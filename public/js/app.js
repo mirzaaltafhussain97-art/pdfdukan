@@ -1393,7 +1393,7 @@ function _ppEnsure() {
       'display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;color:#fff;overflow:hidden}' +
     '.cpp-av img{width:100%;height:100%;object-fit:cover;border-radius:50%}' +
     '.cpp-av-btn{position:absolute;bottom:-1px;right:-1px;width:20px;height:20px;border-radius:50%;' +
-      'background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;' +
+      'background:var(--primary-fill);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;' +
       'border:2px solid var(--card)}' +
     '.cpp-meta{flex:1;min-width:0}' +
     '.cpp-uname{font-weight:700;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
