@@ -2958,3 +2958,9 @@ var PD_CLOUD = {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   window.PDCloud = { init: init, exts: exts };
 })();
+
+/* CamMaster app: manifest, offline support and the install offer (js/cammaster-app.js). */
+(function () {
+  if (document.querySelector('script[src*="cammaster-app.js"]')) return;
+  var s = document.createElement('script'); s.src = '/js/cammaster-app.js?v=20261129a'; s.defer = true; document.head.appendChild(s);
+})();

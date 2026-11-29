@@ -1,0 +1,28 @@
+{
+  "id": "/scanner.html",
+  "name": "CamMaster – PDF Scanner & Tools by PDFdukan",
+  "short_name": "CamMaster",
+  "description": "Scan documents with your camera and use free PDF tools – merge, compress, convert and OCR. Files stay on your device.",
+  "start_url": "/scanner.html?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0f0f0f",
+  "theme_color": "#ff6333",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["productivity", "utilities", "business"],
+  "icons": [
+    { "src": "/icons/cammaster-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/cammaster-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/cammaster-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/cammaster-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Scan a document", "short_name": "Scan", "url": "/scanner.html?source=app", "icons": [{ "src": "/icons/cammaster-192.png", "sizes": "192x192" }] },
+    { "name": "All PDF tools", "short_name": "Tools", "url": "/tools.html?source=app", "icons": [{ "src": "/icons/cammaster-192.png", "sizes": "192x192" }] },
+    { "name": "Merge PDF", "short_name": "Merge", "url": "/tools/merge-pdf.html?source=app", "icons": [{ "src": "/icons/cammaster-192.png", "sizes": "192x192" }] },
+    { "name": "Compress PDF", "short_name": "Compress", "url": "/tools/compress-pdf-reduce-file-size.html?source=app", "icons": [{ "src": "/icons/cammaster-192.png", "sizes": "192x192" }] }
+  ]
+}
