@@ -127,6 +127,147 @@ function detectPaperBoundary(image, prior, neutral = false, bridgeInk = false) {
 
 
 window.detectNeutralPaperBoundary=image=>detectPaperBoundary(image,null,true,true);
+
+/* A sheet or card laid on a darker, busy surface (patterned cloth, a dark
+   table): averaged over a few millimetres the document is a bright plateau
+   and the surface a darker field, even where thin white lines of a pattern
+   run up to the document's edge and join it. The plateau's outline is a
+   candidate; the shared edge refinement then snaps it to the real edges. */
+function detectSmoothBlob(image) {
+  const W=image.naturalWidth||image.width,H=image.naturalHeight||image.height,scale=Math.min(1,360/Math.max(W,H));
+  const w=Math.max(8,Math.round(W*scale)),h=Math.max(8,Math.round(H*scale)),c=document.createElement('canvas');c.width=w;c.height=h;
+  const x2=c.getContext('2d',{willReadFrequently:true});x2.drawImage(image,0,0,w,h);const d=x2.getImageData(0,0,w,h).data,n=w*h;
+  const L=new Float32Array(n);for(let i=0;i<n;i++)L[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  // box mean through an integral image
+  const r=Math.max(3,Math.round(Math.max(w,h)*.022)),I=new Float64Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){let row=0;for(let x=0;x<w;x++){row+=L[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+row;}}
+  const B=new Float32Array(n);
+  for(let y=0;y<h;y++){const y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);for(let x=0;x<w;x++){const x0=Math.max(0,x-r),x1=Math.min(w,x+r+1);
+    B[y*w+x]=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])/((y1-y0)*(x1-x0));}}
+  // two classes (Otsu); the document must be clearly the brighter one
+  const hist=new Float64Array(256);for(let i=0;i<n;i++)hist[Math.max(0,Math.min(255,B[i]|0))]++;
+  let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let wB=0,sB=0,best=-1,thr=128;
+  for(let t=0;t<256;t++){wB+=hist[t];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=t*hist[t];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;thr=t;}}
+  let s0=0,n0=0,s1=0,n1=0;for(let i=0;i<n;i++){if(B[i]>thr){s1+=B[i];n1++;}else{s0+=B[i];n0++;}}
+  if(!n0||!n1||s1/n1-s0/n0<40||n1/n<.08||n1/n>.85)return null;
+  const mask=new Uint8Array(n);for(let i=0;i<n;i++)mask[i]=B[i]>thr?1:0;
+  const queue=new Int32Array(n);let largest=null;
+  for(let start=0;start<n;start++){if(mask[start]!==1)continue;let head=0,tail=1;queue[0]=start;mask[start]=2;
+    while(head<tail){const p=queue[head++],x=p%w;for(const q of [x>0?p-1:-1,x<w-1?p+1:-1,p>=w?p-w:-1,p<n-w?p+w:-1])if(q>=0&&mask[q]===1){mask[q]=2;queue[tail++]=q;}}
+    if(!largest||tail>largest.length)largest=Array.from(queue.subarray(0,tail));}
+  if(!largest||largest.length<n*.08)return null;
+  let touch=0;if(largest.some(p=>p%w<=1))touch++;if(largest.some(p=>p%w>=w-2))touch++;if(largest.some(p=>p<2*w))touch++;if(largest.some(p=>p>=n-2*w))touch++;
+  if(touch>=2)return null;
+  const rows=new Map();for(const p of largest){const y=Math.floor(p/w),x=p%w,row=rows.get(y)||[w,0];row[0]=Math.min(row[0],x);row[1]=Math.max(row[1],x);rows.set(y,row);}
+  const pts=[];for(const [y,[a,b]] of rows)pts.push({x:a,y},{x:b,y});pts.sort((a,b)=>a.x-b.x||a.y-b.y);
+  const cross=(a,b,q)=>(b.x-a.x)*(q.y-a.y)-(b.y-a.y)*(q.x-a.x);
+  const half=list=>{const hull=[];for(const p of list){while(hull.length>1&&cross(hull[hull.length-2],hull[hull.length-1],p)<=0)hull.pop();hull.push(p);}return hull;};
+  const lo=half(pts),up=half(pts.slice().reverse());lo.pop();up.pop();const hull=lo.concat(up),quad=hull.slice();
+  while(quad.length>4){let k=0,small=Infinity;for(let i=0;i<quad.length;i++){const a=Math.abs(cross(quad[(i+quad.length-1)%quad.length],quad[i],quad[(i+1)%quad.length]));if(a<small){small=a;k=i;}}quad.splice(k,1);}
+  if(quad.length!==4)return null;
+  const area=poly=>Math.abs(poly.reduce((s2,p,i)=>s2+p.x*poly[(i+1)%poly.length].y-p.y*poly[(i+1)%poly.length].x,0))/2,qa=area(quad);
+  // a solid four-sided plateau, not a blotch of light
+  if(qa<n*.08||qa>n*.9||largest.length/qa<.82||area(hull)/qa>1.1)return null;
+  for(let i=0;i<4;i++){const a=quad[i],b=quad[(i+1)%4];if(Math.hypot(b.x-a.x,b.y-a.y)<Math.min(w,h)*.15)return null;}
+  let first=0;for(let i=1;i<4;i++)if(quad[i].x+quad[i].y<quad[first].x+quad[first].y)first=i;
+  const o=quad.map((_,i)=>quad[(i+first)%4]);
+  return Object.fromEntries(['tl','tr','br','bl'].map((k,i)=>[k,{x:o[i].x/scale,y:o[i].y/scale}]));
+}
+window.detectSmoothBlob=detectSmoothBlob;
+
+/* Straight sides first: a card or sheet has four long straight edges, while
+   a patterned cloth, a hand or a shadow gives curves and short pieces. Long
+   straight edges are found with an orientation-guided Hough transform, and
+   the best-supported four-sided frame made of them is a candidate. This
+   keeps a card on busy cloth whole (its lower plain half included) instead
+   of stopping at the printed panel inside it. */
+function detectLineQuad(image) {
+  const W=image.naturalWidth||image.width,H=image.naturalHeight||image.height,scale=Math.min(1,480/Math.max(W,H));
+  const w=Math.max(16,Math.round(W*scale)),h=Math.max(16,Math.round(H*scale)),n=w*h,cv0=document.createElement('canvas');cv0.width=w;cv0.height=h;
+  const g2=cv0.getContext('2d',{willReadFrequently:true});g2.drawImage(image,0,0,w,h);const d=g2.getImageData(0,0,w,h).data;
+  const GX=new Float32Array(n),GY=new Float32Array(n),M=new Float32Array(n);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){let bx=0,by=0,bm=-1;
+    for(let c=0;c<3;c++){const at=(xx,yy)=>d[(yy*w+xx)*4+c];
+      const sx=at(x+1,y-1)+2*at(x+1,y)+at(x+1,y+1)-at(x-1,y-1)-2*at(x-1,y)-at(x-1,y+1),sy=at(x-1,y+1)+2*at(x,y+1)+at(x+1,y+1)-at(x-1,y-1)-2*at(x,y-1)-at(x+1,y-1),m=sx*sx+sy*sy;
+      if(m>bm){bm=m;bx=sx;by=sy;}}
+    const p=y*w+x;GX[p]=bx;GY[p]=by;M[p]=Math.sqrt(bm);}
+  const sorted=Float32Array.from(M).sort(),thr=Math.max(70,sorted[Math.floor(n*.82)]);
+  const D=Math.ceil(Math.hypot(w,h)),T=180,acc=new Float32Array(T*(2*D+1)),COS=new Float32Array(T),SIN=new Float32Array(T);
+  for(let t=0;t<T;t++){COS[t]=Math.cos(t*Math.PI/180);SIN[t]=Math.sin(t*Math.PI/180);}
+  const edges=[];
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const p=y*w+x;if(M[p]<thr)continue;edges.push(p);
+    let t0=Math.round(Math.atan2(GY[p],GX[p])*180/Math.PI);t0=((t0%180)+180)%180;
+    for(let dt=-3;dt<=3;dt++){const t=(t0+dt+180)%180,r=Math.round(x*COS[t]+y*SIN[t]);acc[t*(2*D+1)+r+D]+=1;}}
+  if(edges.length<50)return null;
+  // peaks
+  const minLen=Math.min(w,h)*.18,peaks=[];
+  for(let t=0;t<T;t++)for(let r=-D;r<=D;r++){const v=acc[t*(2*D+1)+r+D];if(v<minLen*.6)continue;let max=true;
+    for(let dt=-4;dt<=4&&max;dt++)for(let dr=-6;dr<=6;dr++){if(!dt&&!dr)continue;const tt=(t+dt+180)%180,rr=(t+dt<0||t+dt>=180)?-(r+dr):r+dr;if(rr<-D||rr>D)continue;if(acc[tt*(2*D+1)+rr+D]>v){max=false;break;}}
+    if(max)peaks.push({t,r,v});}
+  peaks.sort((a,b)=>b.v-a.v);
+  // keep lines that carry one long straight run of edge pixels
+  const lines=[],gap=Math.max(4,Math.min(w,h)*.03);
+  for(const pk of peaks.slice(0,40)){const c=COS[pk.t],sn=SIN[pk.t],ts=[];
+    for(const p of edges){const x=p%w,y=(p/w)|0;if(Math.abs(x*c+y*sn-pk.r)>1.6)continue;const m=M[p];if(Math.abs(GX[p]*c+GY[p]*sn)<.85*m)continue;ts.push(-x*sn+y*c);}
+    // the photo's own border is not a document edge
+    const nearBorder=(Math.min(pk.t,180-pk.t)<3&&(Math.abs(Math.abs(pk.r))<w*.015||Math.abs(Math.abs(pk.r)-w)<w*.015))||(Math.abs(pk.t-90)<3&&(Math.abs(pk.r)<h*.015||Math.abs(pk.r-h)<h*.015));
+    if(nearBorder||ts.length<minLen*.4)continue;ts.sort((a,b)=>a-b);
+    // runs of edge pixels; a side may be broken where something pale touches
+    // it (a white pattern, a reflection), so runs are chained across larger
+    // gaps as long as most of the chain is covered
+    const runs=[];let s0=ts[0];for(let i=1;i<=ts.length;i++){if(i===ts.length||ts[i]-ts[i-1]>gap){if(ts[i-1]-s0>=6)runs.push([s0,ts[i-1]]);if(i<ts.length)s0=ts[i];}}
+    let bestCov=0,ba=0,bb=0;const gap2=Math.min(w,h)*.12;
+    for(let i=0;i<runs.length;i++){let cov=0;for(let j=i;j<runs.length;j++){if(j>i&&runs[j][0]-runs[j-1][1]>gap2)break;cov+=runs[j][1]-runs[j][0];const span=runs[j][1]-runs[i][0];
+      if(span>=minLen&&cov>=.45*span&&cov>bestCov){bestCov=cov;ba=runs[i][0];bb=runs[j][1];}}}
+    if(bestCov>=minLen*.6)lines.push({t:pk.t,r:pk.r,c,s:sn,len:bestCov,a:ba,b:bb});
+    if(lines.length>=24)break;}
+  if(lines.length<4)return null;
+  const angle=(a,b)=>{const d0=Math.abs(a.t-b.t)%180;return Math.min(d0,180-d0);};
+  const meet=(a,b)=>{const det=a.c*b.s-a.s*b.c;if(Math.abs(det)<1e-6)return null;return {x:(a.r*b.s-b.r*a.s)/det,y:(a.c*b.r-b.c*a.r)/det};};
+  const pairs=[];
+  for(let i=0;i<lines.length;i++)for(let j=i+1;j<lines.length;j++){const A=lines[i],B=lines[j];if(angle(A,B)>14)continue;
+    // distance between the two (near-parallel) lines at the middle of A
+    const mx=(A.a+A.b)/2,px=-mx*A.s+A.r*A.c,py=mx*A.c+A.r*A.s,dist=Math.abs(px*B.c+py*B.s-B.r);if(dist<Math.min(w,h)*.2)continue;pairs.push([A,B]);}
+  const keys=['tl','tr','br','bl'],cross=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+  const sideSupport=(P,Q)=>{const len=Math.hypot(Q.x-P.x,Q.y-P.y);if(len<minLen)return 0;const tx=(Q.x-P.x)/len,ty=(Q.y-P.y)/len,nx=-ty,ny=tx;let hits=0;
+    for(let k=0;k<40;k++){const u=.06+.88*k/39,x=P.x+(Q.x-P.x)*u,y=P.y+(Q.y-P.y)*u;let ok=false;
+      for(let o=-2;o<=2&&!ok;o++){const xx=Math.round(x+nx*o),yy=Math.round(y+ny*o);if(xx<1||yy<1||xx>=w-1||yy>=h-1)continue;const p=yy*w+xx;if(M[p]>=thr*.8&&Math.abs(GX[p]*nx+GY[p]*ny)>=.85*M[p])ok=true;}
+      if(ok)hits++;}
+    return hits/40;};
+  // A real outline separates the document from what lies beyond it: the
+  // colour a few pixels outside differs from the colour a few pixels inside
+  // along most of the side. A line printed inside the document (a QR panel,
+  // a table rule) has the same paper on both sides and fails this.
+  const band=(P,Q)=>{const len=Math.hypot(Q.x-P.x,Q.y-P.y),tx=(Q.x-P.x)/len,ty=(Q.y-P.y)/len,nx=-ty,ny=tx;let good=0,used=0;
+    for(let k=0;k<24;k++){const u=.08+.84*k/23,x=P.x+(Q.x-P.x)*u,y=P.y+(Q.y-P.y)*u,ins=[],out=[];
+      for(let o=4;o<=10;o+=2){for(const [arr,sg] of [[ins,1],[out,-1]]){const xx=Math.round(x+nx*o*sg),yy=Math.round(y+ny*o*sg);if(xx<0||yy<0||xx>=w||yy>=h)continue;const q=(yy*w+xx)*4;arr.push([d[q],d[q+1],d[q+2]]);}}
+      if(ins.length<3||out.length<3)continue;used++;const mean=a=>[0,1,2].map(c=>a.reduce((s1,v)=>s1+v[c],0)/a.length),A=mean(ins),Bm=mean(out);
+      // beyond the edge lies the surface: darker or more coloured than the
+      // document (a page on a white table is left to the other detectors)
+      const lum=v=>.299*v[0]+.587*v[1]+.114*v[2],sat=v=>{const hi=Math.max(...v),lo=Math.min(...v);return hi>0?(hi-lo)/hi:0;};
+      if(Math.hypot(A[0]-Bm[0],A[1]-Bm[1],A[2]-Bm[2])>=28&&(lum(Bm)<lum(A)-15||sat(Bm)>sat(A)+.15))good++;}
+    return used>=12?good/used:0;};
+  let best=null;
+  for(let i=0;i<pairs.length;i++)for(let j=i+1;j<pairs.length;j++){const [A,B]=pairs[i],[C,E]=pairs[j];const ang=angle(A,C);if(ang<50)continue;
+    if(pairs[i].includes(C)||pairs[i].includes(E))continue;
+    const pts=[meet(A,C),meet(C,B),meet(B,E),meet(E,A)];if(pts.some(p=>!p))continue;
+    if(pts.some(p=>p.x<-w*.02||p.y<-h*.02||p.x>w*1.02||p.y>h*1.02))continue;
+    const cx=pts.reduce((s0,p)=>s0+p.x,0)/4,cy=pts.reduce((s0,p)=>s0+p.y,0)/4;pts.sort((p,q)=>Math.atan2(p.y-cy,p.x-cx)-Math.atan2(q.y-cy,q.x-cx));
+    let ok=true;for(let k=0;k<4;k++)if(cross(pts[k],pts[(k+1)%4],pts[(k+2)%4])<=0)ok=false;if(!ok)continue;
+    const area=Math.abs(pts.reduce((s0,p,k)=>s0+p.x*pts[(k+1)%4].y-p.y*pts[(k+1)%4].x,0))/2;if(area<n*.08||area>n*.97)continue;
+    const sup=pts.map((p,k)=>sideSupport(p,pts[(k+1)%4]));const min=Math.min(...sup);if(min<.4||sup.reduce((a,b)=>a+b,0)/4<.6)continue;
+    // pts are clockwise, so the normal (-ty,tx) of each side points inward
+    if(pts.some((p,k)=>band(p,pts[(k+1)%4])<.5))continue;
+    const score=sup.reduce((a,b)=>a+b,0)/4+.5*min+.15*Math.sqrt(area/n);
+    if(!best||score>best.score)best={score,pts};}
+  if(!best)return null;
+  const P=best.pts;let first=0;for(let k=1;k<4;k++)if(P[k].x+P[k].y<P[first].x+P[first].y)first=k;
+  const o=P.map((_,k)=>P[(k+first)%4]);
+  return Object.fromEntries(keys.map((k,i)=>[k,{x:Math.max(0,Math.min(W,o[i].x/scale)),y:Math.max(0,Math.min(H,o[i].y/scale))}]));
+}
+window.detectLineQuad=detectLineQuad;
+
+
 /* Refine an approximate document quadrilateral against nearby image edges.
    Keep the original prediction when the boundary is weak or inconsistent. */
 function refineCandidateDocumentEdges(image, corners) {
@@ -343,6 +484,8 @@ window.evaluateBoundaryCandidates = function(image, baseline, cvResult, ml, extr
  const paper=detectPaperBoundary(image,ml);candidates.push({name:'paper',corners:paper});const neutral=detectPaperBoundary(image,ml,true);candidates.push({name:'neutral-paper',corners:neutral});
  // A wrong model box must not veto an independently observed outer sheet.
  candidates.push({name:'independent-paper',corners:detectPaperBoundary(image,null,true,true)});
+ candidates.push({name:'smooth-blob',corners:detectSmoothBlob(image)});
+ candidates.push({name:'line-quad',corners:detectLineQuad(image)});
  for(const candidate of candidates.filter(c=>valid(c.corners)).sort((a,b)=>quality(b.corners).score-quality(a.corners).score).slice(0,12))if(valid(candidate.corners)){try{candidates.push({name:candidate.name+'-refined',corners:refineCandidateDocumentEdges(image,candidate.corners)})}catch{}}
  for(const c of candidates)c.quality=quality(c.corners);
  const base=candidates[0];let selected=base;const baseArea=valid(baseline)?area(baseline):0;
@@ -433,6 +576,9 @@ window.rankBoundaryCandidates=function(image,row){
  // Text lines and printed rows can also exist in the background (maps, signs,
  // a second page), so they must not veto an outline that is this well supported.
  // A larger, comparably supported outline is still allowed to win later.
+ // Four long straight edges, each with a different surface beyond it, are
+ // a real outline even when a patterned cloth around it looks like ruling.
+ function straightOutline(c){return c.name.startsWith('line-quad')&&c.area>=.12&&c.quality&&c.quality.score>=.72&&c.quality.support.every(v=>v>=.6);}
  function strongVisibleSheet(c){if(!c.quality||c.area>.9)return false;if(c.area>=.2)return c.quality.score>=.88&&c.quality.support.every(v=>v>=.78);
   // A small card/receipt needs near-perfect evidence on all four sides.
   return c.area>=.04&&c.quality.score>=.95&&c.quality.support.every(v=>v>=.9);}
@@ -445,16 +591,22 @@ window.rankBoundaryCandidates=function(image,row){
   // A side with no visible edge at all, away from the photo border, cuts
   // straight through the sheet (glare, a fold, a plastic sleeve): not a crop.
   const blindSide=c!==baseline&&c.quality&&c.quality.score>.3&&[0,1,2,3].some(i=>c.quality.support[i]<.12&&!borderSide(i));
-  if(blindSide)c.reject='side-without-edge';else if(c!==baseline&&c.area<.6&&printedFrame(c.corners))c.reject='printed-frame-on-page';else if(c.aspect<.45)c.reject='thin-inner-region';else if(region&&c.coverage<.95&&!confirmedOutline)c.reject='cuts-paper-region';else if(c.area<.10&&area(row.old)/(W*H)>.45)c.reject='tiny-inner-object';else if(rulings&&c.missingLines>=2&&c.missingLines>rulings.rows.length*.12&&!strongVisibleSheet(c))c.reject='cuts-ruled-content';
+  if(blindSide)c.reject='side-without-edge';else if(c!==baseline&&c.area<.6&&printedFrame(c.corners))c.reject='printed-frame-on-page';else if(c.aspect<.45)c.reject='thin-inner-region';else if(region&&c.coverage<.95&&!confirmedOutline)c.reject='cuts-paper-region';else if(c.area<.10&&area(row.old)/(W*H)>.45)c.reject='tiny-inner-object';else if(rulings&&c.missingLines>=2&&c.missingLines>rulings.rows.length*.12&&!strongVisibleSheet(c)&&!straightOutline(c))c.reject='cuts-ruled-content';
  }
  let selected=baseline;const baseScore=baseline.quality.score,baseArea=valid(baseline.corners)?area(baseline.corners):0;
  for(const c of candidates){if(c.reject||c===baseline)continue;
   if(baseScore>=.7&&baseline.quality.support.every(x=>x>=.55)&&baseArea&&area(c.corners)<baseArea*.75){c.reject='strong-outer-boundary';continue;}
-  if(!region&&baseArea&&area(c.corners)<baseArea*.70&&c.modelSupport<2&&!strongVisibleSheet(c)){c.reject='unconfirmed-small-region';continue;}
+  if(!region&&baseArea&&area(c.corners)<baseArea*.70&&c.modelSupport<2&&!strongVisibleSheet(c)&&!straightOutline(c)){c.reject='unconfirmed-small-region';continue;}
+  // A straight panel inside a larger credible sheet outline is part of the
+  // sheet (a bill's coloured section), not the document.
+  if(c.name.startsWith('line-quad')){const tol=Math.min(W,H)*.05,inside=(o,p)=>{for(let i=0;i<4;i++){const a=o.corners[keys[i]],b=o.corners[keys[(i+1)%4]],len=Math.hypot(b.x-a.x,b.y-a.y)||1;if(((b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x))/len<-tol)return false;}return true;};
+   if(candidates.some(o=>o!==c&&!o.name.startsWith('line-quad')&&!o.reject&&o.quality&&o.quality.score>=.45&&o.quality.support.filter(v=>v>=.45).length>=3&&valid(o.corners)&&area(o.corners)>=area(c.corners)*1.4&&keys.every(k=>inside(o,c.corners[k])))){c.reject='inner-straight-panel';continue;}}
   const strong=c.quality.support.filter(v=>v>=.45).length;
   const modelAgreement=c.modelSupport>=2&&c.area>=.10&&c.quality.score>=.25&&c.quality.support.filter(v=>v>=.20).length>=3;if((c.quality.score<.40||strong<3)&&!modelAgreement)continue;
   const refinedSameOutline=c.name===selected.name+'-refined'&&c.score>selected.score+.025&&keys.reduce((n,k)=>n+Math.hypot(c.corners[k].x-selected.corners[k].x,c.corners[k].y-selected.corners[k].y),0)/4<Math.hypot(W,H)*.025;
-  if(selected.reject||c.score>selected.score+.10||refinedSameOutline||(c.area>selected.area*1.12&&c.score>=selected.score-.06&&c.coverage>=selected.coverage))selected=c;
+  // The card's own straight outline beats a printed panel inside it.
+  const outerStraight=straightOutline(c)&&!selected.reject&&valid(selected.corners)&&typeof _outlineGrows==='function'&&_outlineGrows(selected.corners,c.corners,W,H);
+  if(selected.reject||c.score>selected.score+.10||refinedSameOutline||outerStraight||(c.area>selected.area*1.12&&c.score>=selected.score-.06&&c.coverage>=selected.coverage))selected=c;
  }
 
  if(selected.reject==='cuts-ruled-content'){

@@ -1,4 +1,4 @@
-importScripts('scan-cv-runtime.js?v=20261105_fixes','crop.js?v=20261114b','document-boundary.js?v=20261113c','scan-paper-profile.js?v=20261105_fixes','scan-dewarp.js?v=20261126a','scan-edge-trim.js?v=20261126a');
+importScripts('scan-cv-runtime.js?v=20261129b','crop.js?v=20261129b','document-boundary.js?v=20261129b','scan-paper-profile.js?v=20261129b','scan-dewarp.js?v=20261129b','scan-edge-trim.js?v=20261129b');
 const editor=new CropEditor('worker');editor.silent=true;
 async function warp(image,corners,preview=false){
  const ordered=ensureCornerOrder(corners),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),W=Math.max(dist(ordered.tl,ordered.tr),dist(ordered.bl,ordered.br)),H=Math.max(dist(ordered.tl,ordered.bl),dist(ordered.tr,ordered.br));

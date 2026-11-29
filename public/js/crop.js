@@ -1370,6 +1370,24 @@ function _letterboxContent(img) {
   return { x: Math.round(l / s), y: Math.round(t / s), w: Math.round((r - l + 1) / s), h: Math.round((b - t + 1) / s) };
 }
 
+/* Does outline b enclose outline a, grow it moderately and keep at least two
+   of a's sides (the case of a printed panel inside the real card)? */
+function _imgW(img) { return img.naturalWidth || img.width; }
+function _imgH(img) { return img.naturalHeight || img.height; }
+function _outlineGrows(a, b, W, H) {
+  const keys = ['tl','tr','br','bl'], tol = Math.min(W, H) * .02;
+  const area = q => Math.abs(keys.reduce((s, k, i) => { const p = q[k], r = q[keys[(i+1)%4]]; return s + p.x*r.y - p.y*r.x; }, 0)) / 2;
+  const ratio = area(b) / Math.max(1, area(a));
+  if (ratio < 1.15 || ratio > 2.2) return false;
+  const side = (q, i) => [q[keys[i]], q[keys[(i+1)%4]]];
+  const dist = (p, [s, e]) => { const len = Math.hypot(e.x - s.x, e.y - s.y) || 1; return ((e.x - s.x)*(p.y - s.y) - (e.y - s.y)*(p.x - s.x)) / len; };
+  // every corner of a inside b (b is clockwise: inside is the positive side)
+  for (let i = 0; i < 4; i++) for (const k of keys) if (dist(a[k], side(b, i)) < -tol) return false;
+  let shared = 0;
+  for (let i = 0; i < 4; i++) { const [p, q] = side(a, i), L = side(b, i); if (Math.abs(dist(p, L)) <= tol && Math.abs(dist(q, L)) <= tol) shared++; }
+  return shared >= 2;
+}
+
 class CropEditor {
   constructor(canvasId) {
     this.canvas  = document.getElementById(canvasId);
@@ -1434,6 +1452,17 @@ class CropEditor {
         this.legacyCorners = JSON.parse(JSON.stringify(this.corners));
         this.detectionNeedsReview = window.MLDetector.confidence < 0.6;
         this.lastBoundary = { selected_name: 'heatmap-model-snapped', ensemble: window.MLDetector.lastDebug, confidence: window.MLDetector.confidence, snappedSides: sides, corners: this.corners, uncertain: this.detectionNeedsReview };
+        // A printed panel inside a card (the coloured upper part of an ID
+        // card's back) can look like the whole card to the model. When four
+        // long straight edges outline a larger card around it that shares the
+        // model's other sides, the card's own outline wins.
+        try {
+          const lq = window.detectLineQuad ? window.detectLineQuad(img) : null;
+          if (lq && _outlineGrows(this.corners, lq, _imgW(img), _imgH(img))) {
+            this.corners = lq; this.legacyCorners = JSON.parse(JSON.stringify(lq));
+            this.lastBoundary.selected_name = 'heatmap-model-snapped-card-outline'; this.lastBoundary.corners = lq;
+          }
+        } catch (e) { console.warn('Card outline check skipped:', e); }
         if (!this.silent) _showMLBadge();
         this.draw();
         return;
