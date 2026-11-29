@@ -86,6 +86,7 @@ function applyFilterToContext(ctx, w, h, filterId, adjustments = {}) {
   // ── Pure-JS Fallback Path ──
   const imageData = ctx.getImageData(0, 0, w, h);
   const data = imageData.data;
+  let info;
 
   switch (filterId) {
     case 'enhance':   _applyEnhance(data, w, h); break;
@@ -97,6 +98,7 @@ function applyFilterToContext(ctx, w, h, filterId, adjustments = {}) {
     case 'grayscale': _applyGrayscale(data, w, h); break;
     case 'invert':    _applyInvert(data); break;
     case 'eco':       _applyEco(data, w, h); break;
+    case 'handwriting': info = _applyRemoveHandwriting(data, w, h); break;
   }
 
   if (brightness !== 0 || contrast !== 0 || saturation !== 0) {
@@ -106,6 +108,7 @@ function applyFilterToContext(ctx, w, h, filterId, adjustments = {}) {
   ctx.putImageData(imageData, 0, 0);
 
   if (sharpness > 0) _applySharpen(ctx, w, h, sharpness);
+  return info;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -1052,6 +1055,190 @@ function _applyInvert(data) {
     data[i + 1] = 255 - data[i + 1];
     data[i + 2] = 255 - data[i + 2];
   }
+}
+
+/* ── REMOVE HANDWRITING (JS) ─────────────────────────────────────
+   A blank copy of a ruled page (notebook, register, graph paper), the way a
+   scanning app makes one: everything but the ruling goes, and the ruling is
+   redrawn clean along the lines found in the photo, so it stays whole where
+   words crossed it and straight where the dewarp straightened the page.
+   Other pages are left as a clean Magic Pro scan: on a printed page, writing
+   cannot be told apart from print safely, and printed text must never be
+   lost. Returns 'ruling', 'table' (a printed form or table: left alone) or
+   'none'. */
+function _applyRemoveHandwriting(data, w, h) {
+  const SL = typeof ScanLines !== 'undefined' ? ScanLines : null;
+  const photo = new Uint8ClampedArray(data);
+  _applyMagicPro(data, w, h);                                   // the clean colour scan is the base
+  if (!SL || w < 80 || h < 80) return 'none';
+  const n = w * h;
+  // 1) the ruling, found on a small copy of the photo
+  const s = Math.min(1, 600 / w), lw = Math.max(40, Math.round(w * s)), lh = Math.max(40, Math.round(h * s));
+  const g = new Float32Array(lw * lh), c = new Float32Array(lw * lh), k = new Float32Array(lw * lh);
+  for (let y = 0; y < h; y++) { const row = Math.min(lh - 1, Math.floor(y * s)) * lw;
+    for (let x = 0; x < w; x++) { const q = row + Math.min(lw - 1, Math.floor(x * s)), i = (y * w + x) * 4, r = photo[i], gg = photo[i + 1], b = photo[i + 2];
+      const mx = r > gg ? (r > b ? r : b) : (gg > b ? gg : b), mn = r < gg ? (r < b ? r : b) : (gg < b ? gg : b);
+      g[q] += .299 * r + .587 * gg + .114 * b; c[q] += mx ? (mx - mn) / mx : 0; k[q]++; } }
+  for (let q = 0; q < g.length; q++) { g[q] /= Math.max(1, k[q]); c[q] /= Math.max(1, k[q]); }
+  const found = SL.find(g, lw, lh, { chroma: c, minShare: 0.3 });
+  const fam = (list, v) => {
+    const L = list.map(l => ({ v, pts: l.pts.map(p => [p[0] / s, p[1] / s]), thick: l.thick / s, len: l.len }));
+    const long = L.filter(l => l.len >= 0.5), pos = long.map(l => l.pts.reduce((a, p) => a + p[1], 0) / l.pts.length).sort((a, b) => a - b), gaps = [];
+    for (let i = 1; i < pos.length; i++) gaps.push(pos[i] - pos[i - 1]);
+    const med = gaps.slice().sort((a, b) => a - b)[gaps.length >> 1] || 0;
+    const periodic = long.length >= 4 && med > 0 && gaps.filter(d => Math.abs(d - med) <= med * 0.3).length >= gaps.length * 0.6;
+    const along = v ? h : w, across = v ? w : h, tile = along / 12;
+    for (let i = L.length - 1; i >= 0; i--) { const l = L[i], m = l.pts.reduce((a, p) => a + p[1], 0) / l.pts.length;
+      if (m < across * 0.025 || m > across * 0.975 || (v && !periodic && l.len < 0.5)) L.splice(i, 1); }
+    for (const l of L) {
+      const a0 = l.pts[0][0], a1 = l.pts[l.pts.length - 1][0];
+      l.from = periodic && l.len >= 0.5 ? 0 : Math.max(0, a0 - tile / 2); l.to = periodic && l.len >= 0.5 ? along - 1 : Math.min(along - 1, a1 + tile / 2);
+    }
+    // how much of the sheet the long lines cover, across and along
+    const kept = L.filter(l => l.len >= 0.5), kp = kept.map(l => l.pts.reduce((a, p) => a + p[1], 0) / l.pts.length).sort((a, b) => a - b);
+    return { L, periodic, long: long.length, lo: pos.length ? pos[0] : 0, hi: pos.length ? pos[pos.length - 1] : 0, gap: med,
+      cover: kp.length > 1 ? (kp[kp.length - 1] - kp[0]) / across : 0, span: kept.length ? kept.reduce((a, l) => a + l.len, 0) / kept.length : 0 };
+  };
+  const R = fam(found.rows, false), C = fam(found.cols, true);
+  // A ruled page: many evenly spaced lines across most of the sheet (a form
+  // with a few table rows does not qualify), or a full grid.
+  const ruled = (R.periodic && R.long >= 12 && R.cover * R.span >= 0.5) || (R.periodic && C.periodic && R.long >= 8 && C.long >= 8);
+  if (!ruled) return 'none';
+  // A printed form or table has columns inside the page, not only margins
+  // at its edges, and its printed words must stay: it is left alone. Graph
+  // paper, whose columns are spaced like its rows, is ruling.
+  const graph = C.periodic && C.long >= 8 && Math.abs(C.gap - R.gap) <= R.gap * 0.25;
+  if (!graph) {
+    const xs = C.L.filter(l => l.len >= 0.5).map(l => l.pts.reduce((a, p) => a + p[1], 0) / l.pts.length / w).filter(x => x > 0.06 && x < 0.94).sort((a, b) => a - b);
+    let inner = 0; for (let i = 0; i < xs.length; i++) if (!i || xs[i] - xs[i - 1] > 0.04) inner++;
+    if (inner >= 3) return 'table';
+  }
+  const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+  // least squares c0 + c1 t + c2 t^2, with t the place along the line as a
+  // share of the page, counted from the middle
+  const fitPoly = (pts, deg, along) => {
+    const N = deg + 1, A = new Float64Array(N * N), b = new Float64Array(N);
+    for (const [a, c] of pts) { const t = (a - along / 2) / along, pw = [1, t, t * t]; for (let i = 0; i < N; i++) { b[i] += pw[i] * c; for (let j = 0; j < N; j++) A[i * N + j] += pw[i] * pw[j]; } }
+    for (let i = 0; i < N; i++) { let piv = i; for (let r = i + 1; r < N; r++) if (Math.abs(A[r * N + i]) > Math.abs(A[piv * N + i])) piv = r; if (Math.abs(A[piv * N + i]) < 1e-9) return null;
+      for (let c = 0; c < N; c++) { const t = A[i * N + c]; A[i * N + c] = A[piv * N + c]; A[piv * N + c] = t; } const t = b[i]; b[i] = b[piv]; b[piv] = t;
+      for (let r = 0; r < N; r++) if (r !== i) { const f = A[r * N + i] / A[i * N + i]; for (let c = i; c < N; c++) A[r * N + c] -= f * A[i * N + c]; b[r] -= f * b[i]; } }
+    const co = [0, 0, 0]; for (let i = 0; i < N; i++) co[i] = b[i] / A[i * N + i]; return co; };
+  const valueAt = (co, a, along) => { const t = (a - along / 2) / along; return co[0] + co[1] * t + co[2] * t * t; };
+  // a smooth shape for each line, a gentle curve at most; points pulled off
+  // the line (a word sitting on it, the curl at the page edge) are left out
+  const tol = Math.max(2, 1.5 / s);
+  for (const F of [R, C]) for (const l of F.L) {
+    const along = l.v ? h : w; let fit = l.pts;
+    // a point is judged by the curve through all the others: a stray one at
+    // the end of a line cannot hide by bending the curve towards itself
+    for (let round = 0; round < 2 && fit.length >= 5; round++) {
+      const loo = fit.map((p, i) => { const c = fitPoly(fit.filter((q, j) => j !== i), 2, along); return c ? Math.abs(p[1] - valueAt(c, p[0], along)) : 0; });
+      const thr = Math.max(tol * 2, 4 * med(loo)), keep = fit.filter((p, i) => loo[i] <= thr);
+      if (keep.length === fit.length || keep.length < 4) break;
+      fit = keep;
+    }
+    l.along = along; l.fit = fit; l.co = fit.length >= 2 ? fitPoly(fit, fit.length >= 5 ? 2 : 1, along) : null;
+  }
+  // A ruling is printed as one family. Each line takes the shape of its
+  // neighbours, so one bent by a word does not stand out, and lines hidden
+  // under heavy writing (a bold heading, a scribble) are put back where the
+  // ruling's own spacing says they are.
+  for (const F of [R, C]) {
+    if (!F.periodic) continue;
+    const ls = F.L.filter(l => l.len >= 0.5 && l.co).sort((a, b) => a.co[0] - b.co[0]);
+    if (ls.length < 4) continue;
+    const c1 = ls.map(l => l.co[1]), c2 = ls.map(l => l.co[2]);
+    ls.forEach((l, i) => { const lo = Math.max(0, i - 2), hi = Math.min(ls.length, i + 3), k1 = med(c1.slice(lo, hi)), k2 = med(c2.slice(lo, hi));
+      l.co = [med(l.fit.map(([a, c]) => { const t = (a - l.along / 2) / l.along; return c - k1 * t - k2 * t * t; })), k1, k2]; });
+    ls.sort((a, b) => a.co[0] - b.co[0]);
+    const d = []; for (let i = 1; i < ls.length; i++) d.push(ls[i].co[0] - ls[i - 1].co[0]);
+    // the spacing changes slowly down a page shot at an angle: follow it
+    const g0 = med(d), one = [];
+    for (let i = 0; i < d.length; i++) if (d[i] >= g0 * 0.7 && d[i] <= g0 * 1.35) one.push([(ls[i].co[0] + ls[i + 1].co[0]) / 2, d[i]]);
+    let gapAt = () => g0;
+    if (one.length >= 4) { const mx = one.reduce((a, p) => a + p[0], 0) / one.length, my = one.reduce((a, p) => a + p[1], 0) / one.length;
+      let sxy = 0, sxx = 0; for (const [x, y] of one) { sxy += (x - mx) * (y - my); sxx += (x - mx) * (x - mx); }
+      const k = sxx ? sxy / sxx : 0; gapAt = y => Math.max(g0 * 0.6, Math.min(g0 * 1.6, my + k * (y - mx))); }
+    for (let i = 0; i < d.length; i++) {
+      const A = ls[i], B = ls[i + 1], r = d[i] / gapAt((A.co[0] + B.co[0]) / 2), k = Math.round(r);
+      if (k < 2 || k > 8 || Math.abs(r - k) > 0.25 + 0.05 * k) continue;
+      for (let j = 1; j < k; j++) F.L.push({ v: A.v, along: A.along, pts: [], fit: [], added: true, len: Math.min(A.len, B.len), thick: (A.thick + B.thick) / 2,
+        from: Math.min(A.from, B.from), to: Math.max(A.to, B.to), co: [0, 1, 2].map(q => A.co[q] + (B.co[q] - A.co[q]) * j / k) });
+    }
+  }
+  // the two lines of a double margin run side by side: one shape for both
+  if (!C.periodic) { const ms = C.L.filter(l => l.co && l.len >= 0.5).sort((a, b) => b.fit.length - a.fit.length);
+    for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) { const A = ms[i], B = ms[j];
+      if (B.twin || A.twin || Math.abs(A.co[0] - B.co[0]) > w * 0.04) continue; B.twin = true;
+      B.co = [med(B.fit.map(([a, c]) => { const t = (a - B.along / 2) / B.along; return c - A.co[1] * t - A.co[2] * t * t; })), A.co[1], A.co[2]]; } }
+  // Margins and grid columns are printed square to the ruling. When the rows
+  // run level (the page was straightened), a column still leaning in the
+  // photo (the page was not shot square) is drawn upright where it crosses
+  // the middle of the ruling, as it is on the paper.
+  if (R.periodic) { const rl = R.L.filter(l => l.co && l.len >= 0.5);
+    if (rl.length >= 4 && Math.abs(med(rl.map(l => l.co[1]))) < w * 0.02) { const mid = (R.lo + R.hi) / 2;
+      for (const l of C.L) if (l.co && (C.periodic || l.len >= 0.5)) l.upright = valueAt(l.co, mid, l.along); } }
+  // Lines run only across the ruled area: a margin or a grid column stops
+  // where the ruling stops (not into the desk or a cover above the page),
+  // and a margin runs the whole height of the ruling, as it is printed.
+  if (R.periodic) { const lo = R.lo - R.gap * 0.6, hi = R.hi + R.gap * 0.6;
+    for (const l of C.L) { if (!C.periodic && l.len >= 0.5) { l.seen = [Math.max(l.from, lo), Math.min(l.to, hi)]; l.from = lo; l.to = hi; } else { l.from = Math.max(l.from, lo); l.to = Math.min(l.to, hi); } } }
+  if (C.periodic && R.periodic) for (const l of R.L) { l.from = Math.max(l.from, C.lo - C.gap * 0.6); l.to = Math.min(l.to, C.hi + C.gap * 0.6); }
+  // on a regular ruling, short odd lines are page edges or stray strokes
+  const lines = R.L.filter(l => !R.periodic || l.len >= 0.5).concat(C.L.filter(l => !C.periodic || l.len >= 0.5)).filter(l => l.to - l.from > 8);
+  for (const l of lines) { const co = l.co, along = l.along; l.pos = co ? (a => valueAt(co, a, along)) : (a => SL.at(l, a)); }
+  // 2) each line's own thickness and colour, measured on the clean scan
+  const Yof = i => .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2];
+  for (const l of lines) {
+    const S = [], span = Math.ceil(l.thick + 3), [m0, m1] = l.seen || [l.from, l.to];   // measured where it was seen
+    for (let j = 0; j < 48; j++) {
+      const a = Math.round(m0 + (m1 - m0) * (j + 0.5) / 48), cc = l.pos(a); let cnt = 0, best = 256, bi = -1;
+      for (let q = Math.round(cc - span); q <= Math.round(cc + span); q++) {
+        const x = l.v ? q : a, y = l.v ? a : q; if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        const i = (y * w + x) * 4, Y = Yof(i); if (Y < 175) cnt++; if (Y < best) { best = Y; bi = i; }
+      }
+      if (cnt) S.push([cnt, bi]);
+    }
+    S.sort((a, b) => a[0] - b[0]);
+    const typical = S.slice(0, Math.max(1, Math.ceil(S.length * 0.7)));          // crossings by words are the thick ones
+    const t = typical.length ? typical[typical.length >> 1][0] : 0;
+    l.width = Math.max(1.3, Math.min(l.thick * 1.6 + 2, t || l.thick * 0.8));
+    const cr = [], cg = [], cb = []; for (const [, i] of typical) { if (i < 0) continue; cr.push(data[i]); cg.push(data[i + 1]); cb.push(data[i + 2]); }
+    const md = a => a.sort((x, y) => x - y)[a.length >> 1];
+    l.rgb = cr.length >= 5 ? [md(cr), md(cg), md(cb)] : [110, 115, 125];
+    l.weak = S.length < 12 || (l.v && !C.periodic && S.length < 30);           // faint, or a lone down-stroke run
+  }
+  // a ruling is printed in one width and one colour: words crossing a line
+  // must not make that line look thicker or darker than the rest
+  for (const F of [R, C]) {
+    if (!F.periodic) continue; const m = F.L.filter(l => l.rgb && !l.weak); if (m.length < 3) continue;
+    const md = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
+    const W = md(m.map(l => l.width)), rgb = [0, 1, 2].map(k => md(m.map(l => l.rgb[k])));
+    for (const l of F.L) { l.width = W; l.rgb = rgb; }
+    // a margin is drawn with the same pen as the ruling: the shadow of the
+    // binding or the second line of a double margin must not fatten it
+    if (F === R && !C.periodic) for (const l of C.L) if (l.width) l.width = Math.min(l.width, W * 1.3);
+  }
+  {
+    // measured along the line as photographed, drawn upright (see above)
+    for (const l of lines) if (l.upright !== undefined) { const x = l.upright; l.pos = () => x; }
+    for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 255;
+    // crisp, dark ruling (like a fresh printed page), never thinner than 2 px
+    // on a 1000 px page, in the ruling's own hue
+    const minW = Math.max(1.6, Math.max(w, h) / 380);
+    for (const l of lines) {
+      if (l.weak && (l.len < 0.5 || l.v)) continue;
+      const Y0 = .299 * l.rgb[0] + .587 * l.rgb[1] + .114 * l.rgb[2], f = Y0 > 45 ? 45 / Y0 : 1;
+      const half = Math.max(minW, l.width) / 2, lr = l.rgb[0] * f, lg = l.rgb[1] * f, lb = l.rgb[2] * f;
+      for (let a = Math.floor(l.from); a <= Math.ceil(l.to); a++) { const cc = l.pos(a);
+        for (let q = Math.floor(cc - half - 1); q <= Math.ceil(cc + half + 1); q++) {
+          const cov = Math.max(0, Math.min(1, half + 0.5 - Math.abs(q - cc))); if (!cov) continue;
+          const x = l.v ? q : a, y = l.v ? a : q; if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          const i = (y * w + x) * 4;
+          data[i] = Math.min(data[i], data[i] + (lr - data[i]) * cov); data[i + 1] = Math.min(data[i + 1], data[i + 1] + (lg - data[i + 1]) * cov); data[i + 2] = Math.min(data[i + 2], data[i + 2] + (lb - data[i + 2]) * cov);
+        } } }
+  }
+  return 'ruling';
 }
 
 /* ── 8. ECO (JS) ─────────────────────────────────────────────── */

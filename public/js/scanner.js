@@ -205,6 +205,7 @@ const ScannerApp = (() => {
   }
   function _buildFilters(){
     const grid=$('filterStrip');
+    if($('scanHandwritingNote'))$('scanHandwritingNote').hidden=state.currentFilter!=='handwriting';
     if(grid.children.length===8){
       for(const b of grid.children){b.classList.toggle('active',b.dataset.filter===state.currentFilter);b.setAttribute('aria-pressed',String(b.dataset.filter===state.currentFilter));}
       for(const b of $('scanExtraFilters').children)b.setAttribute('aria-pressed',String(b.dataset.filter===state.currentFilter));
@@ -216,14 +217,12 @@ const ScannerApp = (() => {
       const b=document.createElement('button');b.type='button';b.className='filter-card'+(id===state.currentFilter?' active':'');b.dataset.filter=id;b.setAttribute('aria-pressed',String(id===state.currentFilter));
       const icon=document.createElement('span');icon.className='scan-filter-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML=filterIcons[id];
       const text=document.createElement('span');text.className='fc-label';text.textContent=label;b.append(icon,text);
-      if(id==='handwriting'){b.disabled=true;b.title='Not ready: tested models also changed printed text and graphics.';b.setAttribute('aria-describedby','scanHandwritingNote');const availability=document.createElement('span');availability.className='fc-availability';availability.textContent='Unavailable';b.append(availability);}
-      else{
-        // A swipe across the filter row (phones) or a drag must not pick a filter.
-        let sx=0,sy=0,moved=false;
-        b.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;moved=false;});
-        b.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>8)moved=true;});
-        b.onclick=e=>{if(moved){moved=false;e.preventDefault();return;}_selectFilter(id);b.blur();};
-      }
+      if(id==='handwriting'){b.title='Blank page with clean, straight ruling: for notebook, register and graph pages';b.setAttribute('aria-describedby','scanHandwritingNote');}
+      // A swipe across the filter row (phones) or a drag must not pick a filter.
+      let sx=0,sy=0,moved=false;
+      b.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;moved=false;});
+      b.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-sx,e.clientY-sy)>8)moved=true;});
+      b.onclick=e=>{if(moved){moved=false;e.preventDefault();return;}_selectFilter(id);b.blur();};
       grid.append(b);
     }
     $('scanExtraFilters').replaceChildren();
@@ -253,6 +252,13 @@ const ScannerApp = (() => {
       const active=state.pages[state.editingIndex];
       if(active&&active.croppedImg===img){_cacheThumbnail(active,rendered,_thumbnailKey(active));_renderPages();}
       $('scanPreviewStatus').textContent=active&&(active.autoStatus==='pending'||active.autoStatus==='processing')?'Finding document edges…':'';
+      // Remove Handwriting only treats ruled pages; say so instead of quietly
+      // showing an ordinary clean scan.
+      if(state.currentFilter==='handwriting'&&(rendered.filterInfo==='none'||rendered.filterInfo==='table')){
+        const note=rendered.filterInfo==='table'?'Printed form or table: nothing was removed, so no printed words are lost. Remove Handwriting works on notebook and graph pages.':'No ruled lines found, so nothing was removed. Remove Handwriting works on notebook and graph pages. If this is one, crop it to the page edges.';
+        $('scanPreviewStatus').textContent=note;
+        if(active&&!active.hwNoticeShown){active.hwNoticeShown=true;toast(note,'info',7000);}
+      }
       $('previewCanvas').setAttribute('aria-busy','false');shownPage=active;
       _prefetchNeighbours(rev);
     }catch(error){if(current()){$('scanPreviewStatus').textContent='Preview failed. Please try another filter.';$('previewCanvas').setAttribute('aria-busy','false');}console.error(error);}

@@ -107,6 +107,31 @@
     return lines.sort((a, b) => a.yc - b.yc);
   }
 
+  // Notebook, register and graph pages: the printed ruling is the surest
+  // guide to how the sheet is bent and tilted, so it is used when found.
+  function ruledLines(g, w, h) {
+    const SL = root.ScanLines; if (!SL) return [];
+    const s = Math.min(1, 600 / w), lw = Math.max(50, Math.round(w * s)), lh = Math.max(50, Math.round(h * s));
+    const sg = new Float32Array(lw * lh), cnt = new Float32Array(lw * lh);
+    for (let y = 0; y < h; y++) { const yy = Math.min(lh - 1, Math.floor(y * s)); for (let x = 0; x < w; x++) { const q = yy * lw + Math.min(lw - 1, Math.floor(x * s)); sg[q] += g[y * w + x]; cnt[q]++; } }
+    for (let q = 0; q < sg.length; q++) sg[q] /= Math.max(1, cnt[q]);
+    const rows = SL.find(sg, lw, lh, { cols: false, minShare: 0.5 }).rows;
+    if (rows.length < 5) return [];
+    // evenly spaced: a ruling, not a few long strokes
+    const ys = rows.map(L => L.pts.reduce((a, p) => a + p[1], 0) / L.pts.length).sort((a, b) => a - b), gaps = [];
+    for (let i = 1; i < ys.length; i++) gaps.push(ys[i] - ys[i - 1]);
+    const sorted = gaps.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+    if (!(med > 0) || gaps.filter(v => Math.abs(v - med) <= med * 0.3).length < gaps.length * 0.6) return [];
+    const out = [];
+    for (const L of rows) {
+      const px = L.pts.map(p => p[0] / s), py = L.pts.map(p => p[1] / s), x0 = px[0], x1 = px[px.length - 1];
+      const cx = (x0 + x1) / 2, half = Math.max(1, (x1 - x0) / 2), f = fitQuad(px.map((x, i) => [(x - cx) / half, py[i], 1]));
+      if (!f) continue;
+      out.push({ cx, half, x0, x1, f, yc: py.reduce((a, v) => a + v, 0) / py.length, px, py, ruled: true });
+    }
+    return out.sort((a, b) => a.yc - b.yc);
+  }
+
   // One smooth surface for the whole page, fitted to every line at once:
   // D(x, y) = sum_k sum_j c[k][j] * hat_k(x) * P_j(y), plus a free offset per
   // line. A single noisy line end cannot bend the page, gaps between lines are
@@ -177,7 +202,7 @@
     opts = opts || {};
     const W = canvas.width, H = canvas.height; if (W < 200 || H < 200) return null;
     const s = Math.min(1, 1000 / Math.max(W, H)), w = Math.max(50, Math.round(W * s)), h = Math.max(50, Math.round(H * s));
-    const g = grayOf(canvas, w, h), lines = findLines(g, w, h);
+    const g = grayOf(canvas, w, h), ruled = ruledLines(g, w, h), lines = ruled.length ? ruled : findLines(g, w, h);
     if (lines.length < 3) return null;
     // How bent are the lines? Curvature only; a small common tilt is not a reason to warp.
     const bend = lines.map(L => Math.abs(L.f[2])).sort((a, b) => a - b), medBend = bend[bend.length >> 1];
@@ -210,7 +235,7 @@
     }
     ox.putImageData(od, 0, 0);
     if (Canvas) src.width = src.height = 1;
-    if (opts.debug) out._dewarp = { lines: lines.length, J: used, medBend, medTilt };
+    if (opts.debug) out._dewarp = { lines: lines.length, ruled: ruled.length > 0, J: used, medBend, medTilt };
     return out;
   }
 

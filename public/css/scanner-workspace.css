@@ -59,8 +59,8 @@ body.scan-editor-open {position:fixed;left:0;right:0;width:100%;}
 .scan-filter-grid .filter-card.active,.scan-filter-grid .filter-card.active .fc-label {color:var(--scan-accent-ink);}
 .scan-filter-grid .fc-label {font-size:13px;font-weight:400;line-height:1.35;white-space:normal;overflow-wrap:normal;text-align:center;color:inherit;}
 .scan-filter-icon svg {width:40px;height:40px;}
-.scan-unavailable-note {font-size:11px;color:var(--text-2);line-height:1.4;margin:0;}
-.scan-filter-grid .fc-availability {font-size:10px;line-height:1.2;color:var(--text-2);}
+.scan-filter-note {font-size:11px;color:var(--text-2);line-height:1.4;margin:0;}
+.scan-filter-note[hidden] {display:none;}
 .scan-tools details {font-size:12px;}
 .scan-tools summary {cursor:pointer;padding:6px 0;color:var(--text-2);}
 .scan-extra-filters {display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:7px;}
@@ -128,7 +128,7 @@ body.scan-editor-open {position:fixed;left:0;right:0;width:100%;}
  .scan-tools{grid-column:2;border-left:0;border-top:1px solid var(--scan-line);padding:9px;max-height:238px;display:block;}
  .scan-transform-row{display:inline-grid;width:148px;vertical-align:middle;margin-bottom:8px;}.scan-crop-toggle{width:calc(100% - 158px);margin-left:6px;min-width:60px;}
  .scan-filter-grid{grid-template-columns:repeat(4,1fr);gap:8px 5px;margin-top:8px;}.scan-filter-icon{width:48px;height:48px;}.scan-filter-grid .filter-card{min-height:68px;}.scan-filter-grid .fc-label{font-size:10px;}
- .scan-filter-grid .filter-card:last-child .fc-label{font-size:9px;}.scan-unavailable-note{font-size:10px;}.scan-tools .scan-divider{display:none;}.scan-tools .scan-apply-all{padding-top:5px;}.scan-crop-options{grid-template-columns:1fr 1fr;}.scan-crop-options p,.scan-crop-options .detect-badge{grid-column:1/-1;}
+ .scan-filter-grid .filter-card:last-child .fc-label{font-size:9px;}.scan-filter-note{font-size:10px;}.scan-tools .scan-divider{display:none;}.scan-tools .scan-apply-all{padding-top:5px;}.scan-crop-options{grid-template-columns:1fr 1fr;}.scan-crop-options p,.scan-crop-options .detect-badge{grid-column:1/-1;}
  .scan-editor[data-mode=crop] .scan-filter-grid,.scan-editor[data-mode=crop] .scan-filter-more{display:none;}.scan-editor[data-mode=export] .scan-editor-body{display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:1fr;}.scan-editor .export-layout{grid-template-columns:1fr;}.scan-footer-info{font-size:10px;}.scan-preview-status{font-size:10px;}
  .scan-workstage .scan-crop-options{flex-wrap:wrap;justify-content:center;width:calc(100% - 12px);}.scan-workstage .scan-crop-options button{font-size:10px;padding:5px;min-height:36px;}
 }
@@ -142,9 +142,6 @@ body.scan-editor-open {position:fixed;left:0;right:0;width:100%;}
 /* Site-wide overlays must sit above the full-screen editor (z-index 10001). */
 body.scan-editor-open .toast {z-index:10060;white-space:normal;bottom:84px;}
 body.scan-editor-open .cm-fname-backdrop {z-index:10050;}
-/* Handwriting removal is not shipped yet: keep it out of the way instead of
-   showing a disabled tile and an apology note in the main tool panel. */
-.scan-filter-grid .filter-card[data-filter=handwriting],#scanHandwritingNote {display:none;}
 .toast .toast-undo {margin-left:10px;padding:4px 12px;min-height:28px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;}
 /* ── Phone layout (≤600px): photo on top, pages as a swipeable strip,
    then one tidy toolbar row and one swipeable filter row, like phone

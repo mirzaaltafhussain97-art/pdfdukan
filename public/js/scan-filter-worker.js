@@ -1,6 +1,6 @@
 // filters.js has no DOM dependency in its pixel-processing functions.
 self.window = self;
-importScripts('filters.js?v=20261129c');
+importScripts('scan-lines.js?v=20261129d','filters.js?v=20261129d');
 self.onmessage = async ({ data: { pixels, bitmap, filter, adjustments } }) => {
   try {
     if(['bw','bwsoft','noshadow','enhance','grayscale'].includes(filter)){
@@ -11,9 +11,9 @@ self.onmessage = async ({ data: { pixels, bitmap, filter, adjustments } }) => {
     const ctx = canvas.getContext('2d');
     if(bitmap)ctx.drawImage(bitmap,0,0);else ctx.putImageData(pixels, 0, 0);
     const ready=self.cvReady;if(filter==='magicpro')self.cvReady=false;
-    applyFilterToContext(ctx, canvas.width, canvas.height, filter, adjustments);
+    const info=applyFilterToContext(ctx, canvas.width, canvas.height, filter, adjustments);
     self.cvReady=ready;
-    const result=canvas.transferToImageBitmap();self.postMessage({bitmap:result},[result]);
+    const result=canvas.transferToImageBitmap();self.postMessage({bitmap:result,info},[result]);
   } catch (error) {
     self.postMessage({ error: error.message });
   }finally{bitmap?.close();}

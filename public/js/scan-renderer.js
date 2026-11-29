@@ -1,15 +1,16 @@
 /* Bounded interactive previews; exports always render the full source size. */
 window.ScanRenderer = (() => {
-  const workerUrl = new URL('scan-filter-worker.js?v=20261129c', document.currentScript.src);
+  const workerUrl = new URL('scan-filter-worker.js?v=20261129d', document.currentScript.src);
   let worker, workerFailed = false, cached, queue = Promise.resolve();
   let previewCache = [];
   const settingsKey = (filter, settings) => JSON.stringify([!!window.cvReady, filter,
     settings.brightness || 0, settings.contrast || 0, settings.sharpness || 0, settings.saturation || 0]);
 
+  // Resolves to what the filter reports about the page (Remove Handwriting:
+  // 'ruling' or 'none'), or undefined.
   async function process(canvas, filter, adjustments) {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || workerFailed) {
-      applyFilterToContext(canvas.getContext('2d'), canvas.width, canvas.height, filter, adjustments);
-      return;
+      return applyFilterToContext(canvas.getContext('2d'), canvas.width, canvas.height, filter, adjustments);
     }
     try {
       worker ||= new Worker(workerUrl);
@@ -27,11 +28,12 @@ window.ScanRenderer = (() => {
       });
       if(result.bitmap){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(result.bitmap,0,0);result.bitmap.close();}
       else ctx.putImageData(result.pixels, 0, 0);
+      return result.info;
     } catch (error) {
       console.warn('Using local filter fallback:', error);
       worker?.terminate(); worker = null; workerFailed = true;
       // The source canvas is unchanged; never filter a partially processed result.
-      applyFilterToContext(canvas.getContext('2d'), canvas.width, canvas.height, filter, adjustments);
+      return applyFilterToContext(canvas.getContext('2d'), canvas.width, canvas.height, filter, adjustments);
     }
   }
 
@@ -54,7 +56,7 @@ window.ScanRenderer = (() => {
       // Avoid a full-image readback, worker transfer and writeback in this case.
       if (filter !== 'original' || settings.brightness || settings.contrast ||
           settings.sharpness || settings.saturation) {
-        await process(canvas, filter, settings);
+        canvas.filterInfo = await process(canvas, filter, settings);
       }
       cached = { image, key, canvas };
       return canvas;
