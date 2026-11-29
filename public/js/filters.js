@@ -483,6 +483,139 @@ function _fastErode(src, w, h, r) {
   const inv = new Uint8Array(src.length); for (let i = 0; i < src.length; i++) inv[i] = 255 - src[i];
   const d = _fastDilate(inv, w, h, r); for (let i = 0; i < d.length; i++) d[i] = 255 - d[i]; return d;
 }
+/* Pale printed fills: answer boxes, light panels and pale drawings are only a
+   little darker or more tinted than the paper, so the light field would take
+   them for light falling on the sheet and turn them white. A fill is a patch
+   darker or more tinted than the paper around it, ringed by a sharp step with
+   paper just outside. Shadows fade in over many pixels and run off the page;
+   white blobs and glare are not paper, so they never count as the ring.
+   Returns { mask, panel } (0/1 maps at the field's resolution; panel marks
+   the flat fills whose text gets the ink curve), or null. */
+function _paleFills(close, lum, sw, sh, lumRef) {
+  const n = sw * sh, R = close[0], G = close[1], B = close[2];
+  const T = Math.max(7, lumRef * 0.06), T2 = T * T;
+  // 1) sharp steps (a ramp over many pixels is light, not print)
+  const E = new Uint8Array(n);
+  const d2 = (a, b) => { const r = R[a] - R[b], g = G[a] - G[b], c = B[a] - B[b]; return r * r + g * g + c * c; };
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+    const p = y * sw + x;
+    if (x >= 4 && x + 5 < sw) { const m = d2(p - 1, p + 2); if (m >= T2 && m >= 0.5625 * d2(p - 4, p + 5)) E[p] = 1; }
+    if (y >= 4 && y + 5 < sh) { const m = d2(p - sw, p + 2 * sw); if (m >= T2 && m >= 0.5625 * d2(p - 4 * sw, p + 5 * sw)) E[p] = 1; }
+  }
+  const grow = src => { const o = new Uint8Array(n); for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) { const p = y * sw + x; if (!src[p]) continue;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(sh - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(sw - 1, x + 1); xx++) o[yy * sw + xx] = 1; } return o; };
+  const Ed = grow(E), near = grow(Ed);
+  // 2) local paper level: the most common tone of each cell of a 10x10 grid
+  //    (white blobs and glare left out), smoothed over neighbouring cells
+  const lh = new Uint32Array(256); for (let p = 0; p < n; p++) lh[Math.min(255, lum[p] | 0)]++;
+  let cap = 255; for (let v = 0, acc8 = 0; v < 256; v++) { acc8 += lh[v]; if (acc8 >= n * 0.8) { cap = v + 1; break; } }
+  const ch = Math.max(1, Math.floor(sh / 10)), cw = Math.max(1, Math.floor(sw / 10)), gy = Math.ceil(sh / ch), gx = Math.ceil(sw / cw);
+  const Gc = [new Float32Array(gx * gy), new Float32Array(gx * gy), new Float32Array(gx * gy)];
+  const hist = new Float32Array(88), hr = new Uint32Array(256), hg = new Uint32Array(256), hb = new Uint32Array(256);
+  const med = a => { const t = Float32Array.from(a); t.sort(); return t[t.length >> 1]; };   // numeric order
+  const hmed = (hh, cnt) => { for (let v = 0, c = 0; v < 256; v++) { c += hh[v]; if (c * 2 > cnt) return v; } return 255; };
+  for (let i = 0; i < gy; i++) for (let j = 0; j < gx; j++) {
+    const y0 = i * ch, y1 = Math.min(sh, y0 + ch), x0 = j * cw, x1 = Math.min(sw, x0 + cw); let tot = 0, kept = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { tot++; if (lum[y * sw + x] <= cap) kept++; }
+    const useCap = kept >= tot * 0.3; hist.fill(0);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const l = lum[y * sw + x]; if (useCap && l > cap) continue; hist[1 + Math.min(85, Math.max(0, Math.floor(l / 3)))]++; }
+    let best = 1, bv = -1; for (let b = 1; b <= 86; b++) { const v = hist[b - 1] + 2 * hist[b] + hist[b + 1]; if (v > bv) { bv = v; best = b; } }
+    const mode = (best - 1) * 3 + 1.5; let cnt = 0; hr.fill(0); hg.fill(0); hb.fill(0);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const p = y * sw + x, l = lum[p]; if ((useCap && l > cap) || Math.abs(l - mode) > 4.5) continue; hr[R[p]]++; hg[G[p]]++; hb[B[p]]++; cnt++; }
+    const c0 = i * gx + j; if (cnt) { Gc[0][c0] = hmed(hr, cnt); Gc[1][c0] = hmed(hg, cnt); Gc[2][c0] = hmed(hb, cnt); } else Gc[0][c0] = Gc[1][c0] = Gc[2][c0] = mode;
+  }
+  const Gs = Gc.map(g => { const o = new Float32Array(gx * gy); for (let i = 0; i < gy; i++) for (let j = 0; j < gx; j++) { const v = [];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) v.push(g[Math.min(gy - 1, Math.max(0, i + a)) * gx + Math.min(gx - 1, Math.max(0, j + b))]);
+      o[i * gx + j] = med(v); } return o; });
+  const PL = new Float32Array(n), PR = new Float32Array(n), PG = new Float32Array(n), PB = new Float32Array(n);
+  for (let y = 0; y < sh; y++) { const fy = Math.min(gy - 1, Math.max(0, (y + 0.5) / ch - 0.5)), i0 = Math.floor(fy), i1 = Math.min(gy - 1, i0 + 1), dy = fy - i0;
+    for (let x = 0; x < sw; x++) { const fx = Math.min(gx - 1, Math.max(0, (x + 0.5) / cw - 0.5)), j0 = Math.floor(fx), j1 = Math.min(gx - 1, j0 + 1), dx = fx - j0, p = y * sw + x;
+      const at = g => (g[i0 * gx + j0] * (1 - dx) + g[i0 * gx + j1] * dx) * (1 - dy) + (g[i1 * gx + j0] * (1 - dx) + g[i1 * gx + j1] * dx) * dy;
+      PR[p] = at(Gs[0]); PG[p] = at(Gs[1]); PB[p] = at(Gs[2]); PL[p] = .299 * PR[p] + .587 * PG[p] + .114 * PB[p]; } }
+  // 3) candidates: darker or more tinted than the paper here, edges excluded
+  const cand = new Uint8Array(n), CD = new Float32Array(n);
+  for (let p = 0; p < n; p++) {
+    const rel = 1 - lum[p] / Math.max(1, PL[p]), s = Math.max(1, R[p] + G[p] + B[p]), ps = Math.max(1, PR[p] + PG[p] + PB[p]);
+    const cd = CD[p] = Math.hypot(R[p] / s - PR[p] / ps, G[p] / s - PG[p] / ps);
+    if (!Ed[p] && (rel >= 0.06 || (cd >= 0.02 && rel >= -0.02))) cand[p] = 1; }
+  // 4) proposals: candidate patches (their rim must be mostly a sharp step) and
+  //    patches fully enclosed by steps (a box or panel, whatever its shading);
+  //    either way the ring just outside must be paper and clearly lighter.
+  const comp = new Int32Array(n), dist = new Int32Array(n).fill(-1), stamp = new Int32Array(n), acc = new Uint8Array(n);
+  let sid = 0, kept = 0;
+  const propose = (set, needRim) => {
+    const lab = new Int32Array(n); let id = 0;
+    for (let p0 = 0; p0 < n; p0++) {
+      if (!set[p0] || lab[p0]) continue;
+      id++; let ct = 0, h = 0; comp[ct++] = p0; lab[p0] = id; let minx = sw, maxx = 0, miny = sh, maxy = 0;
+      while (h < ct) { const p = comp[h++], x = p % sw, y = (p - x) / sw; if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+        if (x > 0 && !lab[p - 1] && set[p - 1]) { lab[p - 1] = id; comp[ct++] = p - 1; } if (x < sw - 1 && !lab[p + 1] && set[p + 1]) { lab[p + 1] = id; comp[ct++] = p + 1; }
+        if (y > 0 && !lab[p - sw] && set[p - sw]) { lab[p - sw] = id; comp[ct++] = p - sw; } if (y < sh - 1 && !lab[p + sw] && set[p + sw]) { lab[p + sw] = id; comp[ct++] = p + sw; } }
+      if (ct < 6 || ct > n * 0.3 || minx < 2 || miny < 2 || maxx > sw - 3 || maxy > sh - 3) continue;
+      let sharpFrac = 1;
+      if (needRim) { let rim = 0, sharp = 0;
+        for (let i = 0; i < ct; i++) { const p = comp[i], x = p % sw;
+          if ((x > 0 && lab[p - 1] !== id) || (x < sw - 1 && lab[p + 1] !== id) || lab[p - sw] !== id || lab[p + sw] !== id) { rim++; if (near[p]) sharp++; } }
+        sharpFrac = rim ? sharp / rim : 0;
+        if (sharpFrac < 0.6) continue; }
+      const cr = new Float32Array(ct), cg = new Float32Array(ct), cb = new Float32Array(ct), cc = new Float32Array(ct);
+      for (let i = 0; i < ct; i++) { const p = comp[i]; cr[i] = R[p]; cg[i] = G[p]; cb[i] = B[p]; cc[i] = CD[p]; }
+      const ir = med(cr), ig = med(cg), ib = med(cb);
+      // a large grey patch with a soft side is the shadow of a fold, not print
+      if (sharpFrac < 0.8 && ct > n * 0.015 && med(cc) < 0.012) continue;
+      // ring 4..6 px outside (city-block distance), by breadth-first growth
+      sid++; let qt = ct, qh = 0, ring = 0, good = 0; for (let i = 0; i < ct; i++) { stamp[comp[i]] = sid; dist[comp[i]] = 0; }
+      const q = new Int32Array(ct + (maxx - minx + maxy - miny + 30) * 14); q.set(comp.subarray(0, ct));
+      const visit = (t, dd) => {
+        if (stamp[t] === sid) return; stamp[t] = sid; dist[t] = dd; if (qt < q.length) q[qt++] = t;
+        if (dd >= 4) { ring++; const dr = R[t] - ir, dg = G[t] - ig, db = B[t] - ib;
+          if (dr + dg + db >= T && dr * dr + dg * dg + db * db >= T2 && Math.abs(lum[t] - PL[t]) <= 0.08 * PL[t]) good++; } };
+      while (qh < qt) { const p = q[qh++], x = p % sw, dd = dist[p] + 1; if (dd > 6) continue;
+        if (x > 0) visit(p - 1, dd); if (x < sw - 1) visit(p + 1, dd); if (p >= sw) visit(p - sw, dd); if (p < n - sw) visit(p + sw, dd); }
+      // an open side (a beaker's top) is fine only when paper clearly surrounds the rest
+      if (!ring || good < ring * (sharpFrac < 0.8 ? 0.8 : 0.6)) continue;
+      for (let i = 0; i < ct; i++) acc[comp[i]] = 1; kept += ct;
+    }
+  };
+  propose(cand, true);
+  const open = new Uint8Array(n); for (let p = 0; p < n; p++) open[p] = Ed[p] ? 0 : 1;
+  propose(open, false);
+  if (!kept) return null;
+  // 5) small holes inside a fill (big printed digits, a logo) belong to it
+  { const seen = new Uint8Array(n), st = new Int32Array(n);
+    const flood = (p0, mark) => { let ct = 0, h = 0; st[ct++] = p0; seen[p0] = mark;
+      while (h < ct) { const p = st[h++], x = p % sw;
+        if (x > 0 && !acc[p - 1] && !seen[p - 1]) { seen[p - 1] = mark; st[ct++] = p - 1; } if (x < sw - 1 && !acc[p + 1] && !seen[p + 1]) { seen[p + 1] = mark; st[ct++] = p + 1; }
+        if (p >= sw && !acc[p - sw] && !seen[p - sw]) { seen[p - sw] = mark; st[ct++] = p - sw; } if (p < n - sw && !acc[p + sw] && !seen[p + sw]) { seen[p + sw] = mark; st[ct++] = p + sw; } }
+      return ct; };
+    for (let x = 0; x < sw; x++) { if (!acc[x] && !seen[x]) flood(x, 1); const b = n - sw + x; if (!acc[b] && !seen[b]) flood(b, 1); }
+    for (let y = 0; y < sh; y++) { const a = y * sw, b = a + sw - 1; if (!acc[a] && !seen[a]) flood(a, 1); if (!acc[b] && !seen[b]) flood(b, 1); }
+    for (let p0 = 0; p0 < n; p0++) if (!acc[p0] && !seen[p0]) { const ct = flood(p0, 2); if (ct <= n * 0.015) for (let i = 0; i < ct; i++) acc[st[i]] = 3; } }
+  // 6) flat patches (a box, a panel, a shaded cell, even under uneven light)
+  //    get crisp text on them; patches whose tone varies (a photo, a drawing)
+  //    keep all their shades.
+  const res = grow(grow(acc)), pan = new Uint8Array(n);
+  { const seen = new Uint8Array(n), st = new Int32Array(n);
+    for (let p0 = 0; p0 < n; p0++) {
+      if (!acc[p0] || seen[p0]) continue;
+      let ct = 0, h = 0; st[ct++] = p0; seen[p0] = 1;
+      while (h < ct) { const p = st[h++], x = p % sw;
+        if (x > 0 && acc[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; st[ct++] = p - 1; } if (x < sw - 1 && acc[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; st[ct++] = p + 1; }
+        if (p >= sw && acc[p - sw] && !seen[p - sw]) { seen[p - sw] = 1; st[ct++] = p - sw; } if (p < n - sw && acc[p + sw] && !seen[p + sw]) { seen[p + sw] = 1; st[ct++] = p + sw; } }
+      // plane fit of the tone over the patch (holes left out), robust spread of the residual
+      let S = 0, Sx = 0, Sy = 0, Sxx = 0, Syy = 0, Sxy = 0, Sl = 0, Sxl = 0, Syl = 0;
+      for (let i = 0; i < ct; i++) { const p = st[i]; if (acc[p] === 3) continue; const x = p % sw, y = (p - x) / sw, l = lum[p];
+        S++; Sx += x; Sy += y; Sxx += x * x; Syy += y * y; Sxy += x * y; Sl += l; Sxl += x * l; Syl += y * l; }
+      if (S < 6) continue;
+      const mx = Sx / S, my = Sy / S, ml = Sl / S, cxx = Sxx / S - mx * mx, cyy = Syy / S - my * my, cxy = Sxy / S - mx * my, cxl = Sxl / S - mx * ml, cyl = Syl / S - my * ml;
+      const det = cxx * cyy - cxy * cxy, gx2 = det > 1e-6 ? (cxl * cyy - cyl * cxy) / det : 0, gy2 = det > 1e-6 ? (cyl * cxx - cxl * cxy) / det : 0;
+      const resid = new Float32Array(S); let k = 0;
+      for (let i = 0; i < ct; i++) { const p = st[i]; if (acc[p] === 3) continue; const x = p % sw, y = (p - x) / sw; resid[k++] = lum[p] - (ml + gx2 * (x - mx) + gy2 * (y - my)); }
+      resid.sort(); const flat = resid[Math.floor(S * 0.85)] - resid[Math.floor(S * 0.15)] <= 0.06 * Math.max(1, ml);
+      if (flat) for (let i = 0; i < ct; i++) pan[st[i]] = 1; } }
+  const panel = grow(grow(pan));
+  return { mask: res, panel };
+}
 function _paperField(data, w, h) {
   const scale = Math.min(1, 448 / Math.max(w, h)), sw = Math.max(1, Math.round(w * scale)), sh = Math.max(1, Math.round(h * scale)), n = sw * sh;
   if (sw < 24 || sh < 24) return null;
@@ -525,6 +658,9 @@ function _paperField(data, w, h) {
   let darkCount = 0, colourCount = 0;
   for (let p = 0; p < n; p++) { if (mask[p] > 0.5) colourCount++; if (dark[p]) { darkCount++; mask[p] = 1; } }
   const covered = (darkCount + colourCount) / n;
+  // 3) pale printed fills (answer boxes, light panels, pale drawings)
+  const fills = _paleFills(close, lum, sw, sh, lumRef);
+  if (fills) for (let p = 0; p < n; p++) if (fills.mask[p]) mask[p] = 1;
 
   // Fill the field under masked areas from the surrounding paper.
   const valid = new Float32Array(n); let anyValid = 0;
@@ -543,24 +679,34 @@ function _paperField(data, w, h) {
   }
   const soft = _boxBlurF(mask, sw, sh, 2);
   for (let k = 0; k < 3; k++) maps[k] = _boxBlurF(maps[k], sw, sh, 1);
+  // flat printed panels: their own level relative to the paper, for the ink curve
+  let panel = null, level = null;
+  if (fills) {
+    const pm = new Float32Array(n); let any = 0; for (let p = 0; p < n; p++) if (fills.panel[p]) { pm[p] = 1; any = 1; }
+    if (any) {
+      panel = _boxBlurF(pm, sw, sh, 1); level = new Float32Array(n);
+      for (let p = 0; p < n; p++) { const fl = .299 * maps[0][p] + .587 * maps[1][p] + .114 * maps[2][p]; level[p] = Math.max(0.2, Math.min(1, lum[p] / Math.max(24, fl))); }
+      level = _boxBlurF(level, sw, sh, 1);
+    }
+  }
   // A warm or cool light cast lies on the yellow–blue axis and is removed;
   // any other tint (a green card, a pink form) is the paper's own colour.
   const onAxis = (pr >= pg - 0.004 && pg >= pb - 0.004) || (pb >= pg - 0.004 && pg >= pr - 0.004);
   const st = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const keepHue = onAxis ? st(0.26, 0.38, paperSat) : st(0.06, 0.14, paperSat);
-  return { sw, sh, maps, mask: soft, covered, tinted: tinted / n, tinted2: tinted2 / n, keepHue, paper: [pr * 3, pg * 3, pb * 3] };
+  return { sw, sh, maps, mask: soft, panel, level, covered, tinted: tinted / n, tinted2: tinted2 / n, keepHue, paper: [pr * 3, pg * 3, pb * 3] };
 }
 
 /* MAGIC PRO — flat white paper, dark crisp ink, colours kept.
    mode 'magic': paper is pushed to pure white (creases and shadows vanish).
    mode 'soft' : same light correction, gentle tone (No Shadow). */
 function _applyPaperTone(data, w, h, field, mode) {
-  const { sw, sh, maps, mask, keepHue, paper } = field;
+  const { sw, sh, maps, mask, keepHue, paper, panel, level } = field;
   const eco = mode === 'eco', magic = mode === 'magic' || eco;
   const P = { soft: [0.03, 0.985, 1.0, 1.05], enhance: [0.07, 0.94, 1.15, 1.2], lighten: [0.0, 0.93, 0.78, 1.0] }[mode] || [0.07, 0.92, 1.6, 1.22];
   const black = P[0], white = P[1], gamma = P[2], satBoost = P[3];
   const kx = (sw - 1) / Math.max(1, w - 1), ky = (sh - 1) / Math.max(1, h - 1);
-  const rowR = new Float32Array(w), rowG = new Float32Array(w), rowB = new Float32Array(w), rowM = new Float32Array(w);
+  const rowR = new Float32Array(w), rowG = new Float32Array(w), rowB = new Float32Array(w), rowM = new Float32Array(w), rowP = new Float32Array(w), rowV = new Float32Array(w);
   for (let y = 0; y < h; y++) {
     const fy = y * ky, y0 = Math.floor(fy), y1 = Math.min(y0 + 1, sh - 1), dy = fy - y0;
     for (let x = 0; x < w; x++) { const fx = x * kx, x0 = Math.floor(fx), x1 = Math.min(x0 + 1, sw - 1), dx = fx - x0;
@@ -568,7 +714,8 @@ function _applyPaperTone(data, w, h, field, mode) {
       rowR[x] = maps[0][a] * wa + maps[0][b] * wb + maps[0][c] * wc + maps[0][d] * wd;
       rowG[x] = maps[1][a] * wa + maps[1][b] * wb + maps[1][c] * wc + maps[1][d] * wd;
       rowB[x] = maps[2][a] * wa + maps[2][b] * wb + maps[2][c] * wc + maps[2][d] * wd;
-      rowM[x] = mask[a] * wa + mask[b] * wb + mask[c] * wc + mask[d] * wd; }
+      rowM[x] = mask[a] * wa + mask[b] * wb + mask[c] * wc + mask[d] * wd;
+      if (panel) { rowP[x] = panel[a] * wa + panel[b] * wb + panel[c] * wc + panel[d] * wd; rowV[x] = level[a] * wa + level[b] * wb + level[c] * wc + level[d] * wd; } }
     for (let x = 0, i = y * w * 4; x < w; x++, i += 4) {
       let br = Math.max(24, rowR[x]), bg = Math.max(24, rowG[x]), bb = Math.max(24, rowB[x]);
       if (keepHue > 0) {                                          // the paper's own tint is kept
@@ -594,7 +741,18 @@ function _applyPaperTone(data, w, h, field, mode) {
       const sb = satBoost * fade + (1 - fade) * keepHue;
       let r = L2 + (nr * s - L2) * sb, g = L2 + (ng * s - L2) * sb, b = L2 + (nb * s - L2) * sb;
       if (m > 0.01) {                                             // photos, highlighter, printed blocks: natural tones
-        const e = magic ? 1.04 : 1.0, pr = Math.min(1, nr * e), pg = Math.min(1, ng * e), pb = Math.min(1, nb * e);
+        const e = magic ? 1.04 : 1.0; let pr = Math.min(1, nr * e), pg = Math.min(1, ng * e), pb = Math.min(1, nb * e);
+        if (magic && !eco) {                                      // colour scan look: richer tone, livelier colour
+          const mx = pr > pg ? (pr > pb ? pr : pb) : (pg > pb ? pg : pb), mn = pr < pg ? (pr < pb ? pr : pb) : (pg < pb ? pg : pb);
+          const Lm = .299 * pr + .587 * pg + .114 * pb, Lt = Lm > 0 ? Math.pow(Lm, 1.12) : 0, k = Lm > 1e-4 ? Lt / Lm : 0;
+          const v = 1 + 0.45 * (1 - (mx > 1e-3 ? (mx - mn) / mx : 0));
+          pr = Lt + (pr * k - Lt) * v; pg = Lt + (pg * k - Lt) * v; pb = Lt + (pb * k - Lt) * v; }
+        const pw = panel ? rowP[x] : 0;
+        if (magic && pw > 0.01) {                                 // text on a flat panel: as crisp as on paper
+          const q = L / Math.max(0.05, rowV[x]);
+          if (q < 0.92) { const d = 1 - q; let wk = (d - 0.08) / 0.12; wk = wk < 0 ? 0 : wk > 1 ? 1 : wk; wk = wk * wk * (3 - 2 * wk);
+            const f = 1 - wk * (d * 2.4 > 1 ? 1 : d * 2.4), s2 = 1 + ((q > 1e-3 ? f / q : 0) - 1) * pw;
+            pr *= s2; pg *= s2; pb *= s2; } }
         r += (pr - r) * m; g += (pg - g) * m; b += (pb - b) * m; }
       if (eco) { const y = 1 - (1 - (.299 * r + .587 * g + .114 * b)) * 0.55; r = g = b = y; }   // grey ink, less toner
       data[i] = r <= 0 ? 0 : r >= 1 ? 255 : (r * 255 + .5) | 0;
