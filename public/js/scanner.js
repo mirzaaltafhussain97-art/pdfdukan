@@ -56,8 +56,9 @@ const ScannerApp = (() => {
     for(const ev of ['dragleave','drop'])zone.addEventListener(ev,e=>{e.preventDefault();zone.classList.remove('drag-over');});
     zone.addEventListener('drop',e=>handleFiles([...e.dataTransfer.files]));
     zone.addEventListener('click',()=>input.click());zone.addEventListener('keydown',e=>{if(e.target===zone&&(e.key==='Enter'||e.key===' ')){e.preventDefault();input.click();}});
-    for(const picker of [input,pdf])picker.addEventListener('change',e=>{handleFiles([...e.target.files]);picker.value='';});
+    for(const picker of [input,pdf,$('fileInputCamera')].filter(Boolean))picker.addEventListener('change',e=>{handleFiles([...e.target.files]);picker.value='';});
     $('resumeEditor').onclick=()=>_editPage(Math.max(0,state.editingIndex));
+    _bindHome(input);
     // Fetch the corner-detection models as soon as the visitor shows intent to
     // scan (the file picker is open for a few seconds), not for every reader.
     const preload=()=>window.ScanProcessor?.preloadModels?.();
@@ -67,6 +68,27 @@ const ScannerApp = (() => {
     // does not wait for the download.
     const idle=window.requestIdleCallback||(f=>setTimeout(f,1200));
     if(document.readyState==='complete')idle(preload,{timeout:2500});else window.addEventListener('load',()=>idle(preload,{timeout:2500}),{once:true});
+  }
+  // CamMaster home: ID card mode, the phone search field, the install card.
+  function _bindHome(input){
+    $('cmIdCard')?.addEventListener('click',()=>{
+      const sel=$('pdfLayout');if(sel)sel.value='id2';
+      toast('ID card: add a photo of the front and one of the back. The PDF puts both on one page.','info',6000);
+      input.click();
+    });
+    // the camera button in the phone tab bar opens the camera right here
+    document.querySelector('.cm-tabbar .mob-nav-fab')?.addEventListener('click',e=>{
+      const cam=$('fileInputCamera');if(!cam||!$('scanEditor').hidden)return;e.preventDefault();cam.click();
+    });
+    $('cmSearch')?.addEventListener('click',()=>{
+      if(typeof toggleMobileNav!=='function')return;
+      toggleMobileNav();setTimeout(()=>document.querySelector('#mobileNavDrawer .mnd-search input')?.focus(),80);
+    });
+    const card=$('cmSideApp'),btn=$('cmSideInstall');if(!card||!btn)return;
+    const sync=()=>{const a=window.CamMasterApp;card.hidden=!(a&&!a.inApp&&a.canInstall());};
+    btn.onclick=()=>{window.CamMasterApp?.install();setTimeout(sync,500);};
+    addEventListener('beforeinstallprompt',()=>setTimeout(sync,0));addEventListener('appinstalled',sync);
+    if(document.readyState==='complete')sync();else addEventListener('load',()=>setTimeout(sync,300),{once:true});
   }
   async function _loadFile(file){
     const url=URL.createObjectURL(file);

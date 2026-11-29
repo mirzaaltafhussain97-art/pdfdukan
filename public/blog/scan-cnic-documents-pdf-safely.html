@@ -26,7 +26,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="../css/style.css?v=20261127b">
+<link rel="stylesheet" href="../css/style.css?v=20261129c">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "Scan CNIC & Documents to PDF Safely (Tested, Free)", "description": "Scan CNIC & documents to PDF safely: keep the card off servers, scan both sides in color, put front and back on one page at real card size. Free.", "author": {"@type": "Organization", "name": "PDFdukan Editorial Team", "url": "https://pdfdukan.com/about.html"}, "publisher": {"@type": "Organization", "name": "PDFdukan", "url": "https://pdfdukan.com/", "logo": {"@type": "ImageObject", "url": "https://pdfdukan.com/favicon.svg"}}, "datePublished": "2026-06-05", "dateModified": "2026-11-13", "image": "https://pdfdukan.com/images/blog/cnic-front-back-one-page.webp", "mainEntityOfPage": "https://pdfdukan.com/blog/scan-cnic-documents-pdf-safely.html"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://pdfdukan.com/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://pdfdukan.com/blog/index.html"}, {"@type": "ListItem", "position": 3, "name": "Scan CNIC & Documents to PDF Safely (Tested, Free)", "item": "https://pdfdukan.com/blog/scan-cnic-documents-pdf-safely.html"}]}]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do I scan CNIC & documents to PDF safely on my phone?", "acceptedAnswer": {"@type": "Answer", "text": "Use a browser-based scanner, photograph each side in color, and download one PDF. Nothing needs to be installed. Send the file only to the official portal that requested it."}}, {"@type": "Question", "name": "Is my CNIC uploaded when I use the PDFdukan scanner?", "acceptedAnswer": {"@type": "Answer", "text": "No, the PDFdukan scanner processes photos in your browser. In our test, no upload request was sent during scanning and export. Optional cloud saving sends the finished file only if you choose it."}}, {"@type": "Question", "name": "Can I put both sides of my CNIC on one page?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, choose \"ID card: front & back on one page\" under Layout before downloading. Both sides are placed on one page. Card-shaped scans print at standard card size."}}, {"@type": "Question", "name": "Should I scan my ID card in color or black and white?", "acceptedAnswer": {"@type": "Answer", "text": "Scan an ID card in color. Many forms reject black-and-white ID copies. Use the Original filter to keep the card's true colors."}}, {"@type": "Question", "name": "Does this work for a driving licence or passport page?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, the same steps work for a driving licence, passport page or certificate. Licences are often ID-1 size, so the one-page layout prints them at real size. A passport page is fitted to the page instead."}}, {"@type": "Question", "name": "Can I use photos of my CNIC that I already took?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, photos already on your phone can be imported instead of captured. The scanner crops and straightens them the same way. Clear, flat photos without glare give the best result."}}, {"@type": "Question", "name": "What if the portal says my PDF is too large?", "acceptedAnswer": {"@type": "Answer", "text": "Choose Medium quality under PDF options, or compress the finished file. In our test, both card sides stayed under 1 MB: 318 KB as two pages and 264 KB on one page."}}]}</script>
 <style>
@@ -154,11 +154,15 @@
 </div></article>
 
 
-<nav class="mobile-nav"><div class="mob-nav-items">
-  <button class="mob-nav-item" onclick="location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-  <button class="mob-nav-item" onclick="location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-  <button class="mob-nav-item" onclick="location.href='../tools.html'"><span class="mni">🛠️</span><span>Tools</span></button><button class="mob-nav-item" onclick="location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-</div></nav>
+<nav class="mobile-nav cm-tabbar" aria-label="Mobile navigation">
+  <div class="mob-nav-items">
+    <a class="mob-nav-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Home</span></a>
+    <a class="mob-nav-item" href="/scanner.html#recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg><span>Files</span></a>
+    <a class="mob-nav-item mob-nav-fab" href="/scanner.html" aria-label="Scan a document"><span class="mob-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg></span><span>Scan</span></a>
+    <a class="mob-nav-item" href="/tools.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Tools</span></a>
+    <button class="mob-nav-item" type="button" onclick="if(window.openAuth&amp;&amp;document.getElementById('authModal'))openAuth();else location.href='/settings.html'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.9-3.7 3.6-5.6 7-5.6s6.1 1.9 7 5.6"/></svg><span>Me</span></button>
+  </div>
+</nav>
 
 <div class="modal-backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitleBlog">
   <div class="auth-modal">
@@ -193,7 +197,7 @@
 
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 
-<script src="../js/app.js?v=20261129a"></script>
+<script src="../js/app.js?v=20261129c"></script>
 <footer class="footer" role="contentinfo">
   <div class="footer-content">
     <div class="footer-grid">

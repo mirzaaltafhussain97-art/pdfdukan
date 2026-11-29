@@ -54,7 +54,7 @@
       '.cm-install .cm-go{min-height:36px;padding:0 14px;border:0;border-radius:9px;background:var(--primary-fill,#cc4418);color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer;white-space:nowrap}' +
       '.cm-install .cm-x{width:32px;height:32px;min-height:0;border:0;background:none;color:var(--text-3,#a0a0a0);font-size:18px;cursor:pointer;border-radius:8px}' +
       '.cm-install .cm-x:hover{background:var(--card-2,#222)}' +
-      '@media(max-width:768px){.cm-install{left:12px;right:12px;bottom:76px}}' +
+      '@media(max-width:900px){.cm-install{left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom,0px))}}' +
       '.cm-app .cm-install,.scan-editor-open .cm-install{display:none!important}' +
       // inside the installed app the page header is not needed for the scanner screens
       '.cm-app body{overscroll-behavior-y:contain}';

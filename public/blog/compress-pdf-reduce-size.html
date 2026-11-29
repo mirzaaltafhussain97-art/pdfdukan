@@ -28,7 +28,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="../css/style.css?v=20261127b">
+<link rel="stylesheet" href="../css/style.css?v=20261129c">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "How to Compress a PDF: Settings That Work", "description": "Learn how to compress a PDF the right way: which setting fits scans, photo reports and text files, with real test results. Try it free in your browser.", "author": {"@type": "Organization", "name": "PDFdukan Editorial Team", "url": "https://pdfdukan.com/about.html"}, "publisher": {"@type": "Organization", "name": "PDFdukan", "url": "https://pdfdukan.com/", "logo": {"@type": "ImageObject", "url": "https://pdfdukan.com/favicon.svg"}}, "datePublished": "2026-06-05", "dateModified": "2026-11-11", "image": "https://pdfdukan.com/images/blog/pdf-compress-results.webp", "mainEntityOfPage": "https://pdfdukan.com/blog/compress-pdf-reduce-size.html"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://pdfdukan.com/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://pdfdukan.com/blog/index.html"}, {"@type": "ListItem", "position": 3, "name": "How to Compress a PDF: Settings That Work", "item": "https://pdfdukan.com/blog/compress-pdf-reduce-size.html"}]}]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do you compress a PDF without losing quality?", "acceptedAnswer": {"@type": "Answer", "text": "Use \"Keep text\" on Light or Balanced, which shrinks only the pictures. Text and lines stay sharp because they are not images. Check the busiest page at full zoom before you send the file."}}, {"@type": "Question", "name": "How much can a scanned PDF shrink?", "acceptedAnswer": {"@type": "Answer", "text": "A scanned PDF can shrink by 80% or more, because every page is a large image. Our 13.79 MB test scan became 1.79 MB on Balanced. Results depend on the scan resolution and color."}}, {"@type": "Question", "name": "Does compressing a PDF remove the searchable text from a scan?", "acceptedAnswer": {"@type": "Answer", "text": "No, \"Keep text\" keeps any searchable text layer a scan already has. \"Pages as images\" removes it, because each page turns into a plain picture. To add searchable text first, use the searchable PDF converter."}}, {"@type": "Question", "name": "Can I compress a PDF on a Mac without a website?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, Preview on a Mac can compress a PDF offline. Choose File › Export, then pick \"Reduce File Size\" under Quartz Filter. Apple notes the result may look lower in quality."}}, {"@type": "Question", "name": "Why is my PDF from Word so large?", "acceptedAnswer": {"@type": "Answer", "text": "A PDF from Word is usually large because of the photos inside it. Text adds very little weight. Shrink the photos before inserting them, or compress the finished PDF once."}}, {"@type": "Question", "name": "Should I compress before or after merging PDFs?", "acceptedAnswer": {"@type": "Answer", "text": "Compress after merging, once, at the end. Each compression pass shrinks images again and can soften them further. Merging first also lets you check the final size against the limit."}}, {"@type": "Question", "name": "Will compressing break a digital signature?", "acceptedAnswer": {"@type": "Answer", "text": "Compressing can break a certificate-based digital signature, because the file changes after signing. Tools disagree on this, so do not rely on it. Compress the document first, then sign it."}}]}</script>
 <style>
@@ -176,11 +176,15 @@
 </div></article>
 
 
-<nav class="mobile-nav"><div class="mob-nav-items">
-  <button class="mob-nav-item" onclick="location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-  <button class="mob-nav-item" onclick="location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-  <button class="mob-nav-item" onclick="location.href='../tools.html'"><span class="mni">🛠️</span><span>Tools</span></button><button class="mob-nav-item" onclick="location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-</div></nav>
+<nav class="mobile-nav cm-tabbar" aria-label="Mobile navigation">
+  <div class="mob-nav-items">
+    <a class="mob-nav-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Home</span></a>
+    <a class="mob-nav-item" href="/scanner.html#recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg><span>Files</span></a>
+    <a class="mob-nav-item mob-nav-fab" href="/scanner.html" aria-label="Scan a document"><span class="mob-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg></span><span>Scan</span></a>
+    <a class="mob-nav-item" href="/tools.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Tools</span></a>
+    <button class="mob-nav-item" type="button" onclick="if(window.openAuth&amp;&amp;document.getElementById('authModal'))openAuth();else location.href='/settings.html'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.9-3.7 3.6-5.6 7-5.6s6.1 1.9 7 5.6"/></svg><span>Me</span></button>
+  </div>
+</nav>
 
 <div class="modal-backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitleBlog">
   <div class="auth-modal">
@@ -215,7 +219,7 @@
 
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 
-<script src="../js/app.js?v=20261129a"></script>
+<script src="../js/app.js?v=20261129c"></script>
 <footer class="footer" role="contentinfo">
   <div class="footer-content">
     <div class="footer-grid">

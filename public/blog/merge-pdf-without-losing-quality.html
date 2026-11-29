@@ -28,7 +28,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="../css/style.css?v=20261127b">
+<link rel="stylesheet" href="../css/style.css?v=20261129c">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "How to Merge PDF Without Losing Quality (Tested)", "description": "How to merge PDF without losing quality: 4 steps, a real test with byte-identical photos, what a merged file keeps and how to fix blurry pages.", "author": {"@type": "Organization", "name": "PDFdukan Editorial Team", "url": "https://pdfdukan.com/about.html"}, "publisher": {"@type": "Organization", "name": "PDFdukan", "url": "https://pdfdukan.com/", "logo": {"@type": "ImageObject", "url": "https://pdfdukan.com/favicon.svg"}}, "datePublished": "2026-06-05", "dateModified": "2026-11-11", "image": "https://pdfdukan.com/images/blog/merge-pdf-cover.webp", "mainEntityOfPage": "https://pdfdukan.com/blog/merge-pdf-without-losing-quality.html"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://pdfdukan.com/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://pdfdukan.com/blog/index.html"}, {"@type": "ListItem", "position": 3, "name": "How to Merge PDF Without Losing Quality (Tested)", "item": "https://pdfdukan.com/blog/merge-pdf-without-losing-quality.html"}]}]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "How do I merge PDF without losing quality for free?", "acceptedAnswer": {"@type": "Answer", "text": "Use a free merger that copies pages instead of re-rendering them, such as a browser-based tool. Start from the original files. Check the merged file before you send it."}}, {"@type": "Question", "name": "Will merging make my PDF file bigger?", "acceptedAnswer": {"@type": "Answer", "text": "Merging makes one file about as large as all the inputs combined. Our 26-page test file was 17.99 MB, close to the 18.01 MB total. Compress it afterwards if a portal needs a smaller file."}}, {"@type": "Question", "name": "Can I merge only some pages from each PDF?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, you can pick exact pages from each PDF before merging. The PDFdukan tool lists the page numbers of every file. Tap a number to leave that page out, or use Range for entries like 1-3."}}, {"@type": "Question", "name": "Can I merge password-protected PDFs?", "acceptedAnswer": {"@type": "Answer", "text": "Password-protected PDFs need to be unlocked before they can be merged. Remove the password first, if you have permission. Then merge and protect the result again if needed."}}, {"@type": "Question", "name": "Are my files uploaded when I merge?", "acceptedAnswer": {"@type": "Answer", "text": "The PDFdukan Merge PDF tool processes files in your browser. In our test, the browser sent no upload requests while merging."}}]}</script>
 <style>
@@ -151,11 +151,15 @@
 </div></article>
 
 
-<nav class="mobile-nav"><div class="mob-nav-items">
-  <button class="mob-nav-item" onclick="location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-  <button class="mob-nav-item" onclick="location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-  <button class="mob-nav-item" onclick="location.href='../tools.html'"><span class="mni">🛠️</span><span>Tools</span></button><button class="mob-nav-item" onclick="location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-</div></nav>
+<nav class="mobile-nav cm-tabbar" aria-label="Mobile navigation">
+  <div class="mob-nav-items">
+    <a class="mob-nav-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Home</span></a>
+    <a class="mob-nav-item" href="/scanner.html#recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg><span>Files</span></a>
+    <a class="mob-nav-item mob-nav-fab" href="/scanner.html" aria-label="Scan a document"><span class="mob-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg></span><span>Scan</span></a>
+    <a class="mob-nav-item" href="/tools.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Tools</span></a>
+    <button class="mob-nav-item" type="button" onclick="if(window.openAuth&amp;&amp;document.getElementById('authModal'))openAuth();else location.href='/settings.html'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.9-3.7 3.6-5.6 7-5.6s6.1 1.9 7 5.6"/></svg><span>Me</span></button>
+  </div>
+</nav>
 
 <div class="modal-backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitleBlog">
   <div class="auth-modal">
@@ -190,7 +194,7 @@
 
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 
-<script src="../js/app.js?v=20261129a"></script>
+<script src="../js/app.js?v=20261129c"></script>
 <footer class="footer" role="contentinfo">
   <div class="footer-content">
     <div class="footer-grid">

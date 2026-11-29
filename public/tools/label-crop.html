@@ -37,7 +37,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>window.addEventListener('DOMContentLoaded',function(){if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';});</script>
-<link rel="stylesheet" href="../css/style.css?v=20261127b">
+<link rel="stylesheet" href="../css/style.css?v=20261129c">
 <style>
 /* Crop stage */
 .crop-stage-wrap{margin-top:14px;overflow:auto;max-height:72vh;border:1px solid var(--border);border-radius:12px;background:var(--card-2);padding:10px}
@@ -443,11 +443,15 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is this label crop tool free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Label Crop is free, needs no account and adds no watermark. We set no limit on files or labels."}}, {"@type": "Question", "name": "How do I crop a Flipkart shipping label to 4x6?", "acceptedAnswer": {"@type": "Answer", "text": "Download the label PDF from the seller panel, drop it here and keep 4 × 6 in selected. Each label is cropped onto its own 4x6 page. Tap Download PDF or Print."}}, {"@type": "Question", "name": "Can I crop Meesho and Amazon labels too?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The tool finds the barcode block on any label PDF, so Meesho, Amazon and courier labels work the same way. If a layout is missed, use Adjust crop box once."}}, {"@type": "Question", "name": "Can I print the invoice with the label?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Choose Label + invoice and each invoice follows its own label. Choose Invoices only to get just the invoices."}}, {"@type": "Question", "name": "Can I crop many label PDFs at once?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Add several PDFs together or tap Add more PDFs. All labels come out in one print file."}}, {"@type": "Question", "name": "Will the barcode still scan after cropping?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The label is not turned into an image, so barcode bars stay sharp vector lines at any size. Print at Actual size or 100% scale."}}, {"@type": "Question", "name": "Why are my labels not sorted by SKU?", "acceptedAnswer": {"@type": "Answer", "text": "Sorting reads the SKU printed in the PDF’s text. A scanned or photographed label PDF has no text layer, so it keeps its original order."}}, {"@type": "Question", "name": "Are my label PDFs uploaded?", "acceptedAnswer": {"@type": "Answer", "text": "No. The crop runs in your browser tab, so customer names and addresses are not sent to PDFdukan’s servers."}}]}</script>
 </div>
 
-<nav class="mobile-nav"><div class="mob-nav-items">
-  <button class="mob-nav-item" onclick="location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-  <button class="mob-nav-item" onclick="location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-  <button class="mob-nav-item active"><span class="mni">🛠️</span><span>Tools</span></button><button class="mob-nav-item" onclick="location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-</div></nav>
+<nav class="mobile-nav cm-tabbar" aria-label="Mobile navigation">
+  <div class="mob-nav-items">
+    <a class="mob-nav-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Home</span></a>
+    <a class="mob-nav-item" href="/scanner.html#recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg><span>Files</span></a>
+    <a class="mob-nav-item mob-nav-fab" href="/scanner.html" aria-label="Scan a document"><span class="mob-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg></span><span>Scan</span></a>
+    <a class="mob-nav-item active" aria-current="page" href="/tools.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Tools</span></a>
+    <button class="mob-nav-item" type="button" onclick="if(window.openAuth&amp;&amp;document.getElementById('authModal'))openAuth();else location.href='/settings.html'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.9-3.7 3.6-5.6 7-5.6s6.1 1.9 7 5.6"/></svg><span>Me</span></button>
+  </div>
+</nav>
 
 <div class="modal-backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitleTool">
   <div class="auth-modal">
@@ -492,7 +496,7 @@
 
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 
-<script src="../js/app.js?v=20261129a"></script>
+<script src="../js/app.js?v=20261129c"></script>
 <script src="../js/tools.js?v=20261111c"></script>
 <script defer src="../js/label-crop.js?v=20261116a"></script>
 
@@ -581,14 +585,5 @@
 </footer>
 
 <!-- MOBILE NAV -->
-<nav class="mobile-nav" aria-label="Mobile navigation">
-  <div class="mob-nav-items">
-    <button class="mob-nav-item" onclick="window.location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-    <button class="mob-nav-item" onclick="window.location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-    <button class="mob-nav-item active"><span class="mni">🛠️</span><span>Tools</span></button>
-    <button class="mob-nav-item" onclick="window.location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-    <button class="mob-nav-item" onclick="if(window.openAuth)openAuth()"><span class="mni">👤</span><span>Account</span></button>
-  </div>
-</nav>
 </body>
 </html>

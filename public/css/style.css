@@ -2780,3 +2780,20 @@ html[data-theme="dark"] .cs-ic{background:color-mix(in srgb,var(--ic-fg) 18%,tra
 #pageGrid,#dpGrid,#orgGrid,#wmPages,#hpPages,#ocrPdfPages,#txPages,#lcPages{max-height:min(640px,70vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border-2,#d6cfc9) transparent;padding-right:4px}
 #fileList::-webkit-scrollbar,#pageGrid::-webkit-scrollbar,#dpGrid::-webkit-scrollbar,#orgGrid::-webkit-scrollbar,#lcPages::-webkit-scrollbar{width:8px}
 #fileList::-webkit-scrollbar-thumb,#pageGrid::-webkit-scrollbar-thumb,#dpGrid::-webkit-scrollbar-thumb,#orgGrid::-webkit-scrollbar-thumb,#lcPages::-webkit-scrollbar-thumb{background:#d6cfc9;border-radius:8px}
+
+/* ── Phone tab bar with the camera button (Nov 2026) */
+.cm-tabbar{padding:4px 6px calc(8px + env(safe-area-inset-bottom,0px))}
+.cm-tabbar .mob-nav-items{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;max-width:560px;margin:0 auto}
+.cm-tabbar .mob-nav-item{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:0;padding:6px 2px 2px;border:0;border-radius:12px;background:none;color:var(--text-3);font:inherit;font-size:11px;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cm-tabbar .mob-nav-item svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.cm-tabbar .mob-nav-item:hover,.cm-tabbar .mob-nav-item.active{color:var(--primary)}
+.cm-tabbar .mob-nav-item.active svg{stroke-width:2.2}
+.cm-tabbar .mob-fab{display:grid;place-items:center;width:58px;height:58px;margin:-24px auto 1px;border-radius:50%;background:var(--primary-fill,#cc4418);border:4px solid var(--card);box-shadow:0 6px 16px rgba(204,68,24,.38);transition:transform .15s}
+.cm-tabbar .mob-fab svg{width:26px;height:26px;stroke:#fff;stroke-width:2}
+.cm-tabbar .mob-nav-fab:active .mob-fab{transform:scale(.94)}
+.cm-tabbar .mob-nav-item:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+/* ── Recent documents: tool-style file icons (Nov 2026) */
+.doc-thumb .cs-ic{width:58px;height:58px;border-radius:16px}
+.doc-thumb .cs-ic svg{width:31px;height:31px}
+/* "Add to favorites" label: readable grey (was #9aa0a6, 2.6:1) */
+.fav-star.fav-star-hero:not(.on){color:var(--text-2)}

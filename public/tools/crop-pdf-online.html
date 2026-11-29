@@ -37,7 +37,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>window.addEventListener('DOMContentLoaded',function(){if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';});</script>
-<link rel="stylesheet" href="../css/style.css?v=20261127b">
+<link rel="stylesheet" href="../css/style.css?v=20261129c">
 <style>
 /* Crop stage */
 .crop-stage-wrap{margin-top:14px;overflow:auto;max-height:72vh;border:1px solid var(--border);border-radius:12px;background:var(--card-2);padding:10px}
@@ -468,11 +468,15 @@
     <div class="faq-item"><h3 class="i2p-fq"><button class="faq-q" onclick="toggleFAQ(this)" aria-expanded="false">Is the cropped part deleted?</button></h3><div class="faq-a"><p>No. It is hidden, so don’t use cropping to hide private details.</p></div></div>
 </section>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Can I crop PDF online free without signing up?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. PDFdukan’s Crop PDF tool is free, with no account and no watermark."}}, {"@type": "Question", "name": "How do I remove white margins from a PDF?", "acceptedAnswer": {"@type": "Answer", "text": "Choose Remove white margins, then tap Crop PDF."}}, {"@type": "Question", "name": "Will cropping lower my PDF’s quality?", "acceptedAnswer": {"@type": "Answer", "text": "No. Only the page box changes; text and images are not redrawn."}}, {"@type": "Question", "name": "Can I crop just one page?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Pick This page only."}}, {"@type": "Question", "name": "Can I crop a PDF on my phone?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Crop PDF works in Safari or Chrome on iPhone and Android."}}, {"@type": "Question", "name": "Is the cropped part deleted?", "acceptedAnswer": {"@type": "Answer", "text": "No. It is hidden, so don’t use cropping to hide private details."}}]}</script>
-<nav class="mobile-nav"><div class="mob-nav-items">
-  <button class="mob-nav-item" onclick="location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-  <button class="mob-nav-item" onclick="location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-  <button class="mob-nav-item active"><span class="mni">🛠️</span><span>Tools</span></button><button class="mob-nav-item" onclick="location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-</div></nav>
+<nav class="mobile-nav cm-tabbar" aria-label="Mobile navigation">
+  <div class="mob-nav-items">
+    <a class="mob-nav-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Home</span></a>
+    <a class="mob-nav-item" href="/scanner.html#recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg><span>Files</span></a>
+    <a class="mob-nav-item mob-nav-fab" href="/scanner.html" aria-label="Scan a document"><span class="mob-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg></span><span>Scan</span></a>
+    <a class="mob-nav-item active" aria-current="page" href="/tools.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Tools</span></a>
+    <button class="mob-nav-item" type="button" onclick="if(window.openAuth&amp;&amp;document.getElementById('authModal'))openAuth();else location.href='/settings.html'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.9-3.7 3.6-5.6 7-5.6s6.1 1.9 7 5.6"/></svg><span>Me</span></button>
+  </div>
+</nav>
 
 <div class="modal-backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitleTool">
   <div class="auth-modal">
@@ -517,7 +521,7 @@
 
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 
-<script src="../js/app.js?v=20261129a"></script>
+<script src="../js/app.js?v=20261129c"></script>
 <script src="../js/tools.js?v=20261111c"></script>
 <script defer src="../js/crop-pdf.js?v=20261107"></script>
 
@@ -606,14 +610,5 @@
 </footer>
 
 <!-- MOBILE NAV -->
-<nav class="mobile-nav" aria-label="Mobile navigation">
-  <div class="mob-nav-items">
-    <button class="mob-nav-item" onclick="window.location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-    <button class="mob-nav-item" onclick="window.location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-    <button class="mob-nav-item active"><span class="mni">🛠️</span><span>Tools</span></button>
-    <button class="mob-nav-item" onclick="window.location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-    <button class="mob-nav-item" onclick="if(window.openAuth)openAuth()"><span class="mni">👤</span><span>Account</span></button>
-  </div>
-</nav>
 </body>
 </html>

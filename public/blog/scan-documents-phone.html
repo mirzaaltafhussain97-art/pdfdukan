@@ -28,7 +28,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="../css/style.css?v=20261127b">
+<link rel="stylesheet" href="../css/style.css?v=20261129c">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BlogPosting", "headline": "How to Scan Documents on Your Phone for Free (Tested)", "description": "How to scan documents on your phone for free: iPhone and Android steps, a browser scanner, and real tests of filters and PDF sizes. Start now.", "author": {"@type": "Organization", "name": "PDFdukan Editorial Team", "url": "https://pdfdukan.com/about.html"}, "publisher": {"@type": "Organization", "name": "PDFdukan", "url": "https://pdfdukan.com/", "logo": {"@type": "ImageObject", "url": "https://pdfdukan.com/favicon.svg"}}, "datePublished": "2026-06-02", "dateModified": "2026-11-13", "image": "https://pdfdukan.com/images/blog/phone-scan-filters-test.webp", "mainEntityOfPage": "https://pdfdukan.com/blog/scan-documents-phone.html"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://pdfdukan.com/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://pdfdukan.com/blog/index.html"}, {"@type": "ListItem", "position": 3, "name": "How to Scan Documents on Your Phone for Free (Tested)", "item": "https://pdfdukan.com/blog/scan-documents-phone.html"}]}]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What is the easiest way to scan documents on your phone for free?", "acceptedAnswer": {"@type": "Answer", "text": "The easiest way is the scanner your phone already has: Notes on an iPhone or Google Drive on Android. Both save a PDF in a few taps. On any other phone, a browser scanner needs no install."}}, {"@type": "Question", "name": "Can a phone scan several pages into one PDF?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, all of these scanners combine pages into one PDF. Add each page before tapping Done or exporting. Check the page order before you send the file."}}, {"@type": "Question", "name": "Is a phone scan good enough for official forms?", "acceptedAnswer": {"@type": "Answer", "text": "A phone scan is usually good enough when it is flat, sharp and fully in frame. Check that names and numbers are readable before you upload. Scan ID cards in color."}}, {"@type": "Question", "name": "How do I turn a phone scan into a searchable PDF?", "acceptedAnswer": {"@type": "Answer", "text": "A scanned PDF becomes searchable after OCR adds a text layer. Google Drive saves searchable PDFs, according to Google. For other scans, use our searchable PDF converter."}}, {"@type": "Question", "name": "Why is my scan blurry?", "acceptedAnswer": {"@type": "Answer", "text": "A blurry scan usually comes from a moving phone or a dirty lens. Clean the lens, hold the phone steady, and retake the page. No filter can restore detail the camera never captured."}}, {"@type": "Question", "name": "Does the PDFdukan scanner add a watermark?", "acceptedAnswer": {"@type": "Answer", "text": "No, the PDFdukan scanner adds no watermark or logo to your pages. The PDF looks exactly like the cropped scan. Check the first page of any app's output before you send it."}}]}</script>
 <style>
@@ -212,11 +212,15 @@
 </div></div></article>
 
 
-<nav class="mobile-nav"><div class="mob-nav-items">
-  <button class="mob-nav-item" onclick="location.href='/'"><span class="mni">🏠</span><span>Home</span></button>
-  <button class="mob-nav-item" onclick="location.href='../scanner.html'"><span class="mni">📷</span><span>Scan</span></button>
-  <button class="mob-nav-item" onclick="location.href='../tools.html'"><span class="mni">🛠️</span><span>Tools</span></button><button class="mob-nav-item" onclick="location.href='../blog/index.html'"><span class="mni">&#128221;</span><span>Blog</span></button>
-</div></nav>
+<nav class="mobile-nav cm-tabbar" aria-label="Mobile navigation">
+  <div class="mob-nav-items">
+    <a class="mob-nav-item" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg><span>Home</span></a>
+    <a class="mob-nav-item" href="/scanner.html#recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg><span>Files</span></a>
+    <a class="mob-nav-item mob-nav-fab" href="/scanner.html" aria-label="Scan a document"><span class="mob-fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.6"/></svg></span><span>Scan</span></a>
+    <a class="mob-nav-item" href="/tools.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Tools</span></a>
+    <button class="mob-nav-item" type="button" onclick="if(window.openAuth&amp;&amp;document.getElementById('authModal'))openAuth();else location.href='/settings.html'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.9-3.7 3.6-5.6 7-5.6s6.1 1.9 7 5.6"/></svg><span>Me</span></button>
+  </div>
+</nav>
 
 <!-- Auth Modal -->
 <div class="modal-backdrop" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitleDigitize">
@@ -252,7 +256,7 @@
 
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 
-<script src="../js/app.js?v=20261129a"></script>
+<script src="../js/app.js?v=20261129c"></script>
 <footer class="footer" role="contentinfo">
   <div class="footer-content">
     <div class="footer-grid">

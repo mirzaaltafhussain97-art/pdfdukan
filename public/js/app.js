@@ -1651,11 +1651,20 @@ function renderRecent(filter = '') {
       </div>`;
     return;
   }
-  const ico = t => t === 'PDF' ? '📄' : /JPE?G|PNG|WEBP|GIF/.test(t || '') ? '🖼️' : /DOCX?|TXT/.test(t || '') ? '📝' : /ZIP/.test(t || '') ? '🗜️' : '📁';
+  // same two-tone icons as the tool cards: PDF red, image blue, Word blue, ZIP amber
+  const IC = {
+    pdf:  ['#fdecec', '#e5383b', '<path class="f" d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path class="ws" d="M8.5 12.5h7M8.5 16.2h4.6"/>'],
+    img:  ['#e8f0ff', '#2f6bff', '<rect class="f" x="3" y="5" width="18" height="14" rx="3"/><circle class="w" cx="8.5" cy="10" r="1.7"/><path class="w" d="M5 17.5l4.5-4 3.5 3 2.5-2 3.5 3z"/>'],
+    doc:  ['#e8f0ff', '#2563eb', '<path class="f" d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path class="ws" d="M8.6 11.2l1.3 5 1.6-3.6 1.6 3.6 1.3-5"/>'],
+    zip:  ['#fff6e0', '#d97706', '<path class="f" d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path class="ws" d="M11 6h1.5M11 9h1.5M11 12h1.5"/><rect class="w" x="10.2" y="14" width="3.1" height="3.6" rx=".8"/>'],
+    file: ['#eef0f4', '#475569', '<path class="f" d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path class="ws" d="M8.5 12.5h7M8.5 16.2h7"/>']
+  };
+  const ico = t => { const d = IC[t === 'PDF' ? 'pdf' : /JPE?G|PNG|WEBP|GIF/.test(t || '') ? 'img' : /DOCX?|TXT/.test(t || '') ? 'doc' : /ZIP/.test(t || '') ? 'zip' : 'file'];
+    return `<span class="cs-ic" style="--ic-bg:${d[0]};--ic-fg:${d[1]}"><svg viewBox="0 0 24 24" aria-hidden="true">${d[2]}</svg></span>`; };
   grid.innerHTML = docs.slice(0, 12).map(doc => `
     <article class="doc-card" role="button" tabindex="0" onclick="openRecentDoc('${_esc(doc.id)}')" title="${doc.driveLink ? 'Open in Google Drive' : 'Open the tool again'}">
       <div class="doc-thumb">
-        ${doc.thumb ? `<img src="${_esc(doc.thumb)}" alt="" loading="lazy">` : `<span>${ico(doc.type)}</span>`}
+        ${doc.thumb ? `<img src="${_esc(doc.thumb)}" alt="" loading="lazy">` : ico(doc.type)}
         <span class="doc-badge">${_esc(doc.type || 'FILE')}${doc.driveLink ? ' · ☁️ Drive' : ''}</span>
       </div>
       <div class="doc-info">
@@ -2962,5 +2971,5 @@ var PD_CLOUD = {
 /* CamMaster app: manifest, offline support and the install offer (js/cammaster-app.js). */
 (function () {
   if (document.querySelector('script[src*="cammaster-app.js"]')) return;
-  var s = document.createElement('script'); s.src = '/js/cammaster-app.js?v=20261129a'; s.defer = true; document.head.appendChild(s);
+  var s = document.createElement('script'); s.src = '/js/cammaster-app.js?v=20261129c'; s.defer = true; document.head.appendChild(s);
 })();
