@@ -528,15 +528,17 @@ function _paleFills(close, lum, sw, sh, lumRef) {
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) v.push(g[Math.min(gy - 1, Math.max(0, i + a)) * gx + Math.min(gx - 1, Math.max(0, j + b))]);
       o[i * gx + j] = med(v); } return o; });
   const PL = new Float32Array(n), PR = new Float32Array(n), PG = new Float32Array(n), PB = new Float32Array(n);
+  const [G0, G1, G2] = Gs;
   for (let y = 0; y < sh; y++) { const fy = Math.min(gy - 1, Math.max(0, (y + 0.5) / ch - 0.5)), i0 = Math.floor(fy), i1 = Math.min(gy - 1, i0 + 1), dy = fy - i0;
     for (let x = 0; x < sw; x++) { const fx = Math.min(gx - 1, Math.max(0, (x + 0.5) / cw - 0.5)), j0 = Math.floor(fx), j1 = Math.min(gx - 1, j0 + 1), dx = fx - j0, p = y * sw + x;
-      const at = g => (g[i0 * gx + j0] * (1 - dx) + g[i0 * gx + j1] * dx) * (1 - dy) + (g[i1 * gx + j0] * (1 - dx) + g[i1 * gx + j1] * dx) * dy;
-      PR[p] = at(Gs[0]); PG[p] = at(Gs[1]); PB[p] = at(Gs[2]); PL[p] = .299 * PR[p] + .587 * PG[p] + .114 * PB[p]; } }
+      const a = i0 * gx + j0, b = i0 * gx + j1, c = i1 * gx + j0, d = i1 * gx + j1, wa = (1 - dx) * (1 - dy), wb = dx * (1 - dy), wc = (1 - dx) * dy, wd = dx * dy;
+      const r = G0[a] * wa + G0[b] * wb + G0[c] * wc + G0[d] * wd, g = G1[a] * wa + G1[b] * wb + G1[c] * wc + G1[d] * wd, bl = G2[a] * wa + G2[b] * wb + G2[c] * wc + G2[d] * wd;
+      PR[p] = r; PG[p] = g; PB[p] = bl; PL[p] = .299 * r + .587 * g + .114 * bl; } }
   // 3) candidates: darker or more tinted than the paper here, edges excluded
   const cand = new Uint8Array(n), CD = new Float32Array(n);
   for (let p = 0; p < n; p++) {
     const rel = 1 - lum[p] / Math.max(1, PL[p]), s = Math.max(1, R[p] + G[p] + B[p]), ps = Math.max(1, PR[p] + PG[p] + PB[p]);
-    const cd = CD[p] = Math.hypot(R[p] / s - PR[p] / ps, G[p] / s - PG[p] / ps);
+    const u = R[p] / s - PR[p] / ps, v = G[p] / s - PG[p] / ps, cd = CD[p] = Math.sqrt(u * u + v * v);
     if (!Ed[p] && (rel >= 0.06 || (cd >= 0.02 && rel >= -0.02))) cand[p] = 1; }
   // 4) proposals: candidate patches (their rim must be mostly a sharp step) and
   //    patches fully enclosed by steps (a box or panel, whatever its shading);
