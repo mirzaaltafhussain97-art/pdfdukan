@@ -619,7 +619,7 @@ const ScannerApp = (() => {
     const m=document.getElementById('scanDlDialog');if(!m)return;const n=state.pages.length;
     m.querySelectorAll('.sdl-fmt').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.fmt===_dlFormat)));
     m.querySelector('#sdlPdfOpts').hidden=_dlFormat!=='pdf';
-    const cr=document.getElementById('pdfCopiesRow');if(cr)cr.hidden=document.getElementById('pdfLayout')?.value!=='id2';
+    const cr=document.getElementById('pdfCopiesRow');if(cr)cr.hidden=!/^id/.test(document.getElementById('pdfLayout')?.value||'');
     const note=m.querySelector('#sdlImgNote');note.hidden=_dlFormat!=='image';note.textContent=n>1?`${n} pages → ${n} JPG images in one ZIP file.`:'1 page → one JPG image.';
     m.querySelector('#sdlCount').textContent=`${n} page${n!==1?'s':''}`;
   }
@@ -667,15 +667,18 @@ const ScannerApp = (() => {
         const doc=new jsPDF({orientation,unit:'mm',format:pageSize});let index=0;
         writer={async request(method,data){if(method==='page'){if(index++)doc.addPage();const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),s=Math.min(W/data.width,H/data.height),w=data.width*s,h=data.height*s;doc.addImage(new Uint8Array(data.bytes),data.format||'JPEG',(W-w)/2,(H-h)/2,w,h);}if(method==='finish')return {bytes:doc.output('arraybuffer')};},dispose(){}};
       }
-      const idLayout=(document.getElementById('pdfLayout')?.value||'one')==='id2';
+      const layout=document.getElementById('pdfLayout')?.value||'one',idLayout=layout==='id2'||layout==='idduplex';
       // ID cards: each front+back pair is printed "copies" times, 4 rows per sheet.
+      // Double-sided: fronts on one page, backs on the next at the mirrored
+      // place, so printing both sides (flip on long edge) makes real copies.
       const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),ID_ROWS=4,sheets=[];
-      if(idLayout)for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c+=ID_ROWS)sheets.push({pair:state.pages.slice(k,k+2),rows:Math.min(ID_ROWS,copies-c)});
+      if(layout==='id2')for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c+=ID_ROWS)sheets.push({pair:state.pages.slice(k,k+2),rows:Math.min(ID_ROWS,copies-c)});
+      if(layout==='idduplex')for(let k=0;k<state.pages.length;k+=2){const pair=state.pages.slice(k,k+2);pair.forEach((pg,side)=>sheets.push({pair:[pg],rows:copies,duplex:side+1}));}
       const total=idLayout?sheets.length:state.pages.length;
       for (let i = 0; i < total; i++) {
         $('scanBusyText').textContent=`Creating PDF · page ${i+1} / ${total}`;
         let bytes,width,height,format;
-        if(idLayout){const c=await _renderIdSheet(sheets[i].pair,pageSize,orientation,sheets[i].rows);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality));if(!blob)throw new Error('Page encoding failed');bytes=await blob.arrayBuffer();width=c.width;height=c.height;format='JPEG';}
+        if(idLayout){const c=await _renderIdSheet(sheets[i].pair,pageSize,orientation,sheets[i].rows,sheets[i].duplex);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality));if(!blob)throw new Error('Page encoding failed');bytes=await blob.arrayBuffer();width=c.width;height=c.height;format='JPEG';}
         else{
           // Pure black-and-white pages compress far better as PNG than as JPEG (decided in _encodedPage).
           const cur=_encodedPage(state.pages[i],quality);if(i+1<total)_encodedPage(state.pages[i+1],quality); // next page renders while this one is written
@@ -699,7 +702,7 @@ const ScannerApp = (() => {
   // side at the top of the sheet, at the real ID-1 card size (85.6 x 53.98 mm)
   // so a printout matches the card, 17 mm apart, centred, 9.5 mm from the top.
   // More copies repeat the pair in rows below (10 mm apart, up to 4 per sheet).
-  async function _renderIdSheet(pages,pageSize,orientation,rows=1){
+  async function _renderIdSheet(pages,pageSize,orientation,rows=1,duplex=0){
     const mm={a4:[210,297],letter:[215.9,279.4],a3:[297,420]}[pageSize]||[210,297];
     let [Wm,Hm]=mm; if(orientation==='landscape')[Wm,Hm]=[Hm,Wm];
     const pxmm=300/25.4, W=Math.round(Wm*pxmm), H=Math.round(Hm*pxmm);
@@ -719,8 +722,19 @@ const ScannerApp = (() => {
       else{const f=Math.min(CW/c.width,CW/c.height);w=c.width*f;h=c.height*f;}
       items.push({c,w,h});
     }
-    const rowH=Math.max(...items.map(t=>t.h)), total=items.reduce((a,t)=>a+t.w,0)+gap*(items.length-1);
     g.imageSmoothingQuality='high';
+    if(duplex){
+      // Same two-column grid as the one-page layout; copy n fills row by row.
+      // The back page uses the mirror image of each place (x -> W - x - w).
+      const t=items[0], left=(W-(2*CW+gap))/2;
+      for(let n=0;n<rows;n++){
+        const col=n%2,row=Math.floor(n/2),y=top+row*(CH+rowGap); if(y+t.h>H)break;
+        let x=left+col*(CW+gap)+(CW-t.w)/2; if(duplex===2)x=W-x-t.w;
+        g.drawImage(t.c,x,y+(CH-t.h)/2,t.w,t.h);
+      }
+      return sheet;
+    }
+    const rowH=Math.max(...items.map(t=>t.h)), total=items.reduce((a,t)=>a+t.w,0)+gap*(items.length-1);
     for(let r=0;r<rows;r++){
       const y=top+r*(rowH+rowGap); if(y+rowH>H)break;
       let x=(W-total)/2; items.forEach(t=>{g.drawImage(t.c,x,y,t.w,t.h);x+=t.w+gap;});
