@@ -607,7 +607,7 @@ const ScannerApp = (() => {
       // Reuse the existing PDF option controls (same ids the export code reads).
       const opts=document.querySelector('#screen-export .pdf-options');if(opts)m.querySelector('#sdlPdfOpts').appendChild(opts);
       document.getElementById('pdfLayout')?.addEventListener('change',_syncDl);
-      document.getElementById('pdfDuplex')?.addEventListener('change',_syncDl);
+      for(const id of ['pdfDuplex','pdfOrientation','pdfPageSize'])document.getElementById(id)?.addEventListener('change',_syncDl);
       m.addEventListener('click',e=>{
         const f=e.target.closest('[data-fmt]');if(f){_dlFormat=f.dataset.fmt;_syncDl();return;}
         const a=e.target.closest('[data-sdl]');
@@ -637,7 +637,9 @@ const ScannerApp = (() => {
     if(idn){idn.hidden=!isId;
       if(!idn.hidden){const cards=Math.ceil(n/2),list=[];for(let k=0;k<Math.min(cards,4);k++)list.push(`Card ${k+1} = page ${2*k+1}`+(2*k+2<=n?` (front) + page ${2*k+2} (back)`:' (front only)'));
         idn.classList.toggle('warn',n%2===1);
-        idn.innerHTML=list.join('<br>')+(cards>4?`<br>… ${cards} cards in all`:'')+(n%2===1?`<br><b>Card ${cards} has no back.</b> Add its back photo, or check the order in the page list.`:'<br>Wrong pair? Drag the pages into the right order first.');}}
+        const land=document.getElementById('pdfOrientation')?.value==='landscape',dup=!!document.getElementById('pdfDuplex')?.checked;
+        const hint=`<br><b>Print tip:</b> choose <b>Actual size (100%)</b>, not "Fit", so the card prints at its real size`+(dup?`; turn on <b>both sides</b> and <b>flip on ${land?'short':'long'} edge</b>.`:'.');
+        idn.innerHTML=list.join('<br>')+(cards>4?`<br>… ${cards} cards in all`:'')+(n%2===1?`<br><b>Card ${cards} has no back.</b> Add its back photo, or check the order in the page list.`:'<br>Wrong pair? Drag the pages into the right order first.')+(_dlFormat==='pdf'?hint:'');}}
     const note=m.querySelector('#sdlImgNote');note.hidden=_dlFormat!=='image';const sh=_idSheets();note.textContent=sh?(sh.length>1?`ID card sheets → ${sh.length} JPG images (A4 size) in one ZIP file.`:'ID card sheet → one JPG image (A4 size).'):n>1?`${n} pages → ${n} JPG images in one ZIP file.`:'1 page → one JPG image.';
     m.querySelector('#sdlCount').textContent=`${n} page${n!==1?'s':''}`;
   }
@@ -699,6 +701,7 @@ const ScannerApp = (() => {
         }
         await writer.request('page',{bytes,width,height,format},[bytes]);
       }
+      _cardCache.clear();
       const result=await writer.request('finish'),pdf=new Blob([result.bytes],{type:'application/pdf'});
       hideProcessing();
       if(share){_shareFiles([{blob:pdf,name:`${base}.pdf`}],'PDF');return;}
@@ -716,6 +719,9 @@ const ScannerApp = (() => {
   // so a printout matches the card, 17 mm apart, centred, 9.5 mm from the top.
   // More copies repeat the pair in rows below (10 mm apart, up to 4 per sheet).
   // The ID card sheets for the chosen layout, or null for one scan per page.
+  const _ID={CW:85.6,CH:53.98,gap:17,top:9.5,rowGap:10};
+  function _pageMM(pageSize,orientation){let [W,H]={a4:[210,297],letter:[215.9,279.4],a3:[297,420]}[pageSize]||[210,297];if(orientation==='landscape')[W,H]=[H,W];return [W,H];}
+  function _idRowsFit(pageSize,orientation){const H=_pageMM(pageSize,orientation)[1];return Math.max(1,Math.floor((H-_ID.top-_ID.top+_ID.rowGap)/(_ID.CH+_ID.rowGap)));}
   function _idSheets(){
       const layout=document.getElementById('pdfLayout')?.value||'one';
       if(layout!=='id2'&&layout!=='idduplex')return null;
@@ -723,7 +729,10 @@ const ScannerApp = (() => {
       // ID cards: each front+back pair is printed "copies" times, 4 rows per sheet.
       // Double-sided: fronts on one page, backs on the next at the mirrored
       // place, so printing both sides (flip on long edge) makes real copies.
-      const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),ID_ROWS=4,sheets=[];
+      // Rows that really fit the chosen paper (A4 portrait 4, A4 landscape 3,
+      // A3 portrait 6), so no copy is silently cut off the bottom.
+      const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),sheets=[];
+      const ID_ROWS=_idRowsFit(document.getElementById('pdfPageSize')?.value||'a4',document.getElementById('pdfOrientation')?.value||'portrait');
       // Several cards share a sheet while there is room: the next card starts
       // on the next free row instead of a new page.
       if(!duplex){let cur=null;for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c++){if(!cur||cur.rows.length>=ID_ROWS){cur={rows:[]};sheets.push(cur);}cur.rows.push(state.pages.slice(k,k+2));}}
@@ -750,10 +759,18 @@ const ScannerApp = (() => {
     // have the card's top on the right, so turn it a quarter left; the
     // Left/Right buttons fix a page that was turned the other way.
     if(ar>=1/1.9&&ar<=1/1.3){const r=document.createElement('canvas');r.width=c.height;r.height=c.width;const rg=r.getContext('2d');rg.translate(0,r.height);rg.rotate(-Math.PI/2);rg.drawImage(c,0,0);c=r;ar=c.width/c.height;}
-    let w,h;
-    if(ar>=1.3&&ar<=1.9){w=CW;h=CH;}                        // landscape card: exact card size
+    let w,h,card=false;
+    if(ar>=1.3&&ar<=1.9){w=CW;h=CH;card=true;}              // landscape card: exact card size
     else{const f=Math.min(CW/c.width,CH/c.height);w=c.width*f;h=c.height*f;}
-    return {c,w,h};
+    // Keep only a print-size copy (300 dpi): a full photo per card would use
+    // hundreds of MB on a phone. A card gets the real card's rounded corners
+    // (ID-1 radius 3.18 mm), so desk or finger slivers in the corners of the
+    // crop print white, as on the sample.
+    const o=document.createElement('canvas');o.width=Math.max(1,Math.round(w));o.height=Math.max(1,Math.round(h));
+    const og=o.getContext('2d');og.imageSmoothingQuality='high';
+    if(card&&og.roundRect){const r=3.18*(CW/_ID.CW);og.beginPath();og.roundRect(0,0,o.width,o.height,r);og.clip();}
+    og.drawImage(c,0,0,o.width,o.height);
+    return {c:o,w,h};
   }
   // sheet = {rows:[[front,back],...]} (front & back side by side, one row per
   // copy) or {slots:[page|null,...], duplex:1|2} (two-column grid; the back
