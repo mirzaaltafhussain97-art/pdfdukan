@@ -180,10 +180,10 @@
   function isBlack(h) { return parseInt(h.slice(0, 2), 16) < 40 && parseInt(h.slice(2, 4), 16) < 40 && parseInt(h.slice(4), 16) < 40; }
   function analyzeGraphics(list, vp) {
     var O = window.pdfjsLib.OPS, ctm = [1, 0, 0, 1, 0, 0], st = [], fill = [0, 0, 0], stroke = [0, 0, 0], lw = 1, trMode = 0;
-    var glyphColors = [], paths = [], cur = null;
+    var glyphColors = [], paths = [], rules = [], cur = null;
     function pt(x, y) { return vp.convertToViewportPoint(ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]); }
     var last = null;
-    function add(q) { if (!cur) cur = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, curves: 0, segs: 0, rects: 0, diag: 0 }; cur.x0 = Math.min(cur.x0, q[0]); cur.x1 = Math.max(cur.x1, q[0]); cur.y0 = Math.min(cur.y0, q[1]); cur.y1 = Math.max(cur.y1, q[1]); }
+    function add(q) { if (!cur) cur = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, curves: 0, segs: 0, rects: 0, diag: 0, parts: [] }; cur.x0 = Math.min(cur.x0, q[0]); cur.x1 = Math.max(cur.x1, q[0]); cur.y0 = Math.min(cur.y0, q[1]); cur.y1 = Math.max(cur.y1, q[1]); }
     var n = list.fnArray.length;
     for (var i = 0; i < n; i++) {
       var fn = list.fnArray[i], a = list.argsArray[i];
@@ -204,9 +204,9 @@
         var ops = a[0], co = a[1], j = 0;
         for (var k = 0; k < ops.length; k++) {
           var op = ops[k];
-          if (op === O.rectangle) { var x = co[j], y = co[j + 1], w = co[j + 2], h = co[j + 3]; j += 4; add(pt(x, y)); add(pt(x + w, y + h)); add(pt(x + w, y)); add(pt(x, y + h)); cur.rects++; }
+          if (op === O.rectangle) { var x = co[j], y = co[j + 1], w = co[j + 2], h = co[j + 3]; j += 4; var ra = pt(x, y), rb = pt(x + w, y + h); add(ra); add(rb); add(pt(x + w, y)); add(pt(x, y + h)); cur.rects++; cur.parts.push(['r', Math.min(ra[0], rb[0]), Math.min(ra[1], rb[1]), Math.max(ra[0], rb[0]), Math.max(ra[1], rb[1])]); }
           else if (op === O.moveTo) { last = pt(co[j], co[j + 1]); add(last); j += 2; }
-          else if (op === O.lineTo) { var q2 = pt(co[j], co[j + 1]); add(q2); if (last && Math.abs(q2[0] - last[0]) > 0.5 && Math.abs(q2[1] - last[1]) > 0.5) cur.diag++; last = q2; j += 2; cur.segs++; }
+          else if (op === O.lineTo) { var q2 = pt(co[j], co[j + 1]); add(q2); if (last && Math.abs(q2[0] - last[0]) > 0.5 && Math.abs(q2[1] - last[1]) > 0.5) cur.diag++; if (last) cur.parts.push(['l', last[0], last[1], q2[0], q2[1]]); last = q2; j += 2; cur.segs++; }
           else if (op === O.curveTo) { add(pt(co[j], co[j + 1])); add(pt(co[j + 2], co[j + 3])); add(pt(co[j + 4], co[j + 5])); j += 6; cur.curves++; }
           else if (op === O.curveTo2 || op === O.curveTo3) { add(pt(co[j], co[j + 1])); add(pt(co[j + 2], co[j + 3])); j += 4; cur.curves++; }
         }
@@ -219,13 +219,102 @@
           cur.fill = doF ? hex(fill) : null; cur.stroke = doS ? hex(stroke) : null; cur.lw = Math.max(0.25, lw * sc);
           cur.rectOnly = cur.rects > 0 && !cur.segs && !cur.curves;
           paths.push(cur);
+          // straight rules (table borders): stroked lines and box edges, thin filled bars
+          var rcol = doS ? cur.stroke : cur.fill;
+          if (rcol && !isWhite(rcol)) cur.parts.forEach(function (P) {
+            var x0 = Math.min(P[1], P[3]), y0 = Math.min(P[2], P[4]), x1 = Math.max(P[1], P[3]), y1 = Math.max(P[2], P[4]), w = x1 - x0, h = y1 - y0;
+            if (P[0] === 'r' && w >= 2.5 && h >= 2.5) { if (doS) { rules.push({ h: 1, y: y0, a: x0, b: x1, c: rcol, lw: cur.lw }, { h: 1, y: y1, a: x0, b: x1, c: rcol, lw: cur.lw }, { h: 0, x: x0, a: y0, b: y1, c: rcol, lw: cur.lw }, { h: 0, x: x1, a: y0, b: y1, c: rcol, lw: cur.lw }); } return; }
+            if (P[0] === 'l' && !doS) return;
+            if (h < 2.5 && w > 3) rules.push({ h: 1, y: (y0 + y1) / 2, a: x0, b: x1, c: rcol, lw: P[0] === 'r' ? Math.max(0.25, h) : cur.lw });
+            else if (w < 2.5 && h > 3) rules.push({ h: 0, x: (x0 + x1) / 2, a: y0, b: y1, c: rcol, lw: P[0] === 'r' ? Math.max(0.25, w) : cur.lw });
+          });
         }
         cur = null;
       }
     }
     var A = vp.width * vp.height;
     paths = paths.filter(function (q) { return (q.x1 - q.x0) * (q.y1 - q.y0) < 0.6 * A || (q.x1 - q.x0) < 3 || (q.y1 - q.y0) < 3; });
-    return { glyphColors: glyphColors, paths: paths };
+    return { glyphColors: glyphColors, paths: paths, rules: rules };
+  }
+
+  /* ── Ruled tables: tables drawn with border lines ──────────────
+     The grid comes from the PDF's own lines (like Word draws them), so a
+     left-aligned header over right-aligned numbers stays in one column,
+     and merged cells (a missing inner line) become merged Word cells. */
+  function clusterVals(vals, tol) {
+    vals = vals.slice().sort(function (a, b) { return a - b; }); var out = [];
+    vals.forEach(function (v) { var L = out[out.length - 1]; if (L && v - L.last <= tol) { L.sum += v; L.n++; L.last = v; } else out.push({ sum: v, n: 1, last: v }); });
+    return out.map(function (c) { return c.sum / c.n; });
+  }
+  function ruledTables(g, items) {
+    if (!g || !g.rules || g.rules.length < 4) return [];
+    var H = g.rules.filter(function (r) { return r.h; }), V = g.rules.filter(function (r) { return !r.h; }), T = 3;
+    if (H.length < 2 || V.length < 2) return [];
+    // connected groups of crossing lines
+    var all = H.concat(V), parent = all.map(function (_, i) { return i; });
+    function find(i) { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; }
+    H.forEach(function (h, i) { V.forEach(function (v, k) { if (v.x >= h.a - T && v.x <= h.b + T && h.y >= v.a - T && h.y <= v.b + T) parent[find(i)] = find(H.length + k); }); });
+    var groups = {}; all.forEach(function (r, i) { var k = find(i); (groups[k] = groups[k] || []).push(r); });
+    var out = [];
+    Object.keys(groups).forEach(function (k) {
+      var G = groups[k], gh = G.filter(function (r) { return r.h; }), gv = G.filter(function (r) { return !r.h; });
+      if (gh.length < 2 || gv.length < 2) return;
+      var ys = clusterVals(gh.map(function (r) { return r.y; }), 2), xs = clusterVals(gv.map(function (r) { return r.x; }), 2);
+      if (ys.length < 2 || xs.length < 2 || (ys.length - 1) * (xs.length - 1) < 2) return;
+      var X0 = xs[0], X1 = xs[xs.length - 1], Y0 = ys[0], Y1 = ys[ys.length - 1];
+      if (X1 - X0 < 40 || Y1 - Y0 < 12) return;
+      var R = ys.length - 1, C = xs.length - 1;
+      // drop bands too thin to hold text (double lines)
+      var cells = []; for (var r = 0; r < R; r++) { cells.push([]); for (var c = 0; c < C; c++) cells[r].push([]); }
+      var inside = [], used = 0;
+      items.forEach(function (o) {
+        var cx = (o.x0 + o.x1) / 2, cy = o.y - o.size * 0.35;
+        if (cx < X0 || cx > X1 || cy < Y0 || cy > Y1) return;
+        var c = 0; while (c < C - 1 && cx > xs[c + 1]) c++;
+        var r = 0; while (r < R - 1 && cy > ys[r + 1]) r++;
+        cells[r][c].push(o); inside.push(o); if (!o.space) used++;
+      });
+      var filled = 0; cells.forEach(function (row) { row.forEach(function (c) { if (c.some(function (o) { return !o.space && o.str.trim(); })) filled++; }); });
+      if (filled < 2 || used < 2) return;
+      // a line exists along an edge piece?
+      var hasV = function (x, ya, yb) { return gv.some(function (v) { return Math.abs(v.x - x) <= 2.5 && v.a <= ya + 2 && v.b >= yb - 2; }); };
+      var hasH = function (y, xa, xb) { return gh.some(function (h) { return Math.abs(h.y - y) <= 2.5 && h.a <= xa + 2 && h.b >= xb - 2; }); };
+      // merged cells: gridSpan where an inner vertical line is missing, vMerge where a horizontal one is
+      var span = [], vm = [];
+      for (var r2 = 0; r2 < R; r2++) {
+        span.push([]); vm.push([]);
+        for (var c2 = 0; c2 < C; c2++) { span[r2].push(1); vm[r2].push(0); }
+        for (var c3 = C - 1; c3 > 0; c3--) if (!hasV(xs[c3], ys[r2] + 1, ys[r2 + 1] - 1)) {
+          // join cell c3 into the one on its left
+          var lead = c3 - 1; while (lead > 0 && span[r2][lead] === 0) lead--;
+          span[r2][lead] += span[r2][c3]; span[r2][c3] = 0;
+          cells[r2][lead] = cells[r2][lead].concat(cells[r2][c3]); cells[r2][c3] = [];
+        }
+      }
+      for (var c4 = 0; c4 < C; c4++) for (var r4 = 1; r4 < R; r4++) {
+        if (!span[r4][c4] || !span[r4 - 1][c4] || span[r4][c4] !== span[r4 - 1][c4]) continue;
+        var xa = xs[c4] + 1, xb = xs[c4 + span[r4][c4]] - 1;
+        if (!hasH(ys[r4], xa, xb)) {
+          var top = r4 - 1; while (top > 0 && vm[top][c4] === 2) top--;
+          vm[top][c4] = 1; vm[r4][c4] = 2; cells[top][c4] = cells[top][c4].concat(cells[r4][c4]); cells[r4][c4] = [];
+        }
+      }
+      var rows = cells.map(function (row) { return row.map(function (list) { var f = buildFrags(list.filter(function (o) { return o.str; })); return f; }); });
+      var sizes = inside.filter(function (o) { return !o.space; }).map(function (o) { return o.size; });
+      var widths = []; for (var c5 = 0; c5 < C; c5++) widths.push(Math.max(10, xs[c5 + 1] - xs[c5]));
+      var rowY = []; for (var r5 = 0; r5 < R; r5++) rowY.push([ys[r5], ys[r5 + 1]]);
+      // cell alignment: text hugging the right edge stays right aligned, centred stays centred
+      var align = rows.map(function (row, ri) { return row.map(function (fr, ci) {
+        if (!fr.length || !span[ri][ci]) return null; var a = xs[ci], b = xs[ci + span[ri][ci]];
+        var lx = Math.min.apply(null, fr.map(function (f) { return f.x0; })), rx = Math.max.apply(null, fr.map(function (f) { return f.x1; }));
+        var gl = lx - a, gr = b - rx; if (b - a < 30) return null;
+        if (gr < 8 && gl > 2 * gr + 6) return 'right'; if (Math.abs(gl - gr) < 4 && gl > 8) return 'center'; return null; }); });
+      var lc = {}; G.forEach(function (r) { lc[r.c] = (lc[r.c] || 0) + 1; }); var bc = Object.keys(lc).sort(function (a, b) { return lc[b] - lc[a]; })[0];
+      var lws = G.map(function (r) { return r.lw; });
+      out.push({ table: true, ruled: true, rows: rows, span: span, vm: vm, align: align, widths: widths, edges: xs, rowY: rowY, y: Y0, top: Y0, x0: X0, x1: X1,
+        size: median(sizes) || 10, pitch: 0, items: inside, border: { color: bc, sz: Math.max(2, Math.min(24, Math.round(median(lws) * 8))) } });
+    });
+    return out;
   }
   function inBox(x, y, b, pad) { pad = pad || 0; return x >= b.x0 - pad && x <= b.x1 + pad && y >= b.y0 - pad && y <= b.y1 + pad; }
   function overlap(a, b, pad) { return a.x0 - pad <= b.x1 && b.x0 - pad <= a.x1 && a.y0 - pad <= b.y1 && b.y0 - pad <= a.y1; }
@@ -288,6 +377,9 @@
       var f = fcache[it.fontName] || (fcache[it.fontName] = fontInfo(page, it.fontName, tc.styles));
       var w = (it.width || 0) * vp.scale;
       if (/[\uFB50-\uFDFF\uFE70-\uFEFF]/.test(it.str)) it = Object.assign({}, it, { str: it.str.replace(/[\uFB50-\uFDFF\uFE70-\uFEFF]/g, function (c) { return c.normalize('NFKC'); }) });
+      // Symbol / Wingdings bullets come out as private-use characters (Word's
+      // own bullets are U+F0B7): turn them into real bullet signs so they become a Word list
+      if (/[\uF000-\uF0FF]/.test(it.str)) it = Object.assign({}, it, { str: it.str.replace(/[\uF000-\uF0FF]/g, function (c) { return SYM_PUA[c.charCodeAt(0) - 0xF000] || '•'; }) });
       var o = { str: it.str, x0: t[4], x1: t[4] + w, y: t[5], size: sz, bold: f.bold, italic: f.italic, family: f.family, link: null, color: null, fontName: it.fontName };
       var nch = it.str.replace(/\s/g, '').length;
       if (gfx && nch && gi < gfx.glyphColors.length) { var ccol = gfx.glyphColors[gi]; if (!isBlack(ccol)) o.color = ccol; }
@@ -466,7 +558,7 @@
       if (L.rtl) { L.frags.sort(function (a, b) { return b.x1 - a.x1; }); L.frags.forEach(function (f) { f.items.sort(function (a, b) { return b.x1 - a.x1; }); }); }
       else L.frags.sort(function (a, b) { return a.x0 - b.x0; });
       // a list marker ("•", "1.", "a)") set apart from its text belongs to the same line, not a table cell
-      if (!L.rtl && L.frags.length >= 2 && /^\s*([•●▪■◦‣∙·○◆►✓✔\-–—*]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])\s*$/.test(fragText(L.frags[0])) && L.frags[1].x0 - L.frags[0].x1 < 40) {
+      if (!L.rtl && L.frags.length >= 2 && /^\s*([•●▪■□❑❖➢→➔☑◦‣∙·○◆►✓✔\-–—*]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)])\s*$/.test(fragText(L.frags[0])) && L.frags[1].x0 - L.frags[0].x1 < 40) {
         var m = L.frags[0], n2 = L.frags[1];
         L.frags.splice(0, 2, { items: m.items.concat(n2.items), x0: m.x0, x1: n2.x1, y: n2.y, size: Math.max(m.size, n2.size), top: Math.min(m.top, n2.top) });
       }
@@ -522,7 +614,8 @@
   }
 
   /* ── Lines → paragraphs ──────────────────────────────────── */
-  var BULLET = /^\s*([•●▪■◦‣∙·○◆►✓✔\-–—*]\s+|\(?\d{1,3}[.)]\s+|\(?[a-zA-Z][.)]\s+|\([ivxIVX]{1,4}\)\s+)/;
+  var SYM_PUA = { 0xB7: '•', 0xA7: '▪', 0xA8: '□', 0x6E: '■', 0x6C: '●', 0x71: '❑', 0x76: '❖', 0xD8: '➢', 0xD8: '➢', 0xE0: '→', 0xE8: '➔', 0xFC: '✓', 0xFE: '☑', 0x9F: '•', 0x2D: '–', 0x6F: '□', 0xA1: '○', 0x77: '◆', 0x75: '◆' };
+  var BULLET = /^\s*([•●▪■□❑❖➢→➔☑◦‣∙·○◆►✓✔\-–—*]\s+|\(?\d{1,3}[.)]\s+|\(?[a-zA-Z][.)]\s+|\([ivxIVX]{1,4}\)\s+)/;
   function buildParagraphs(lines, reg, body, keepLines, pageRight) {
     var out = [], cur = null;
     var right = lines.length ? quant(lines.map(function (l) { return l.x1; }), 0.85) : reg.x1;
@@ -944,9 +1037,15 @@
       var margins = null;
       pages.forEach(function (p) {
         if (!p.ocr) {
+          var ruled = p.exact ? [] : ruledTables(p.gfx, p.items);
+          if (ruled.length) { var inT = new Set(); ruled.forEach(function (t) { t.items.forEach(function (o) { inT.add(o); }); }); p.items = p.items.filter(function (o) { return !inT.has(o); }); }
           var frags = buildFrags(p.items);
           if (!margins && frags.length > 5) {
-            margins = { l: quant(frags.map(function (f) { return f.x0; }), 0.05), r: p.w - quant(frags.map(function (f) { return f.x1; }), 0.95), t: quant(frags.map(function (f) { return f.top; }), 0.02), b: p.h - quant(frags.map(function (f) { return f.y; }), 0.98) };
+            // right margin from full paragraph lines (short lines and bullets end early) and from table edges
+            var wide = frags.filter(function (f) { return f.x1 - f.x0 > 0.45 * p.w; }), rEdge = wide.length >= 2 ? Math.max.apply(null, wide.map(function (f) { return f.x1; })) : quant(frags.map(function (f) { return f.x1; }), 0.95);
+            var lEdge = quant(frags.map(function (f) { return f.x0; }), 0.05);
+            ruled.forEach(function (t) { rEdge = Math.max(rEdge, t.x1); lEdge = Math.min(lEdge, t.x0); });
+            margins = { l: lEdge, r: p.w - Math.min(p.w - 20, rEdge), t: quant(frags.map(function (f) { return f.top; }), 0.02), b: p.h - quant(frags.map(function (f) { return f.y; }), 0.98) };
           }
           var regions = []; orderRegion(frags, 0, p.w, 0, regions);
           var pageRight = frags.length ? p.w - quant(frags.map(function (f) { return f.x0; }), 0.05) : 0;
@@ -964,6 +1063,12 @@
               A.lines = A.lines.concat(C.lines); A.joins = A.joins.concat(['space'], C.joins); blocks.splice(q, 1);
             }
           }
+          // ruled tables go back in reading order, before the first block below them
+          ruled.forEach(function (t) {
+            var bd = t.border; styleTable(t, p.gfx); if (!t.border) t.border = bd;
+            var at = blocks.findIndex(function (b) { var bt = b.table ? b.rowY[0][0] : b.lines ? b.lines[0].y - b.lines[0].size : b.top; return bt > t.top && (!b.reg || b.reg.full || (b.reg.x0 < t.x1 && b.reg.x1 > t.x0)); });
+            if (at < 0) blocks.push(t); else blocks.splice(at, 0, t);
+          });
           if (p.rotated.length) {
             var rt = p.rotated.map(function (o) { return o.str; }).join('').replace(/\s+/g, ' ').trim();
             if (rt) blocks.push({ lines: [{ frags: [{ items: p.rotated }] }], joins: [], size: body, x0: 0, x1: p.w, top: p.h, y: p.h, plain: rt });
@@ -1030,12 +1135,17 @@
   function designedPage(tp, vp) {
     var g = tp.gfx; if (!g) return { yes: false };
     var A = vp.width * vp.height, boxes = 0, boxArea = 0, rules = 0;
+    // a bordered table (shaded header cells, short cell texts) is ordinary
+    // document content, not a design: leave it out of the count
+    var rt = ruledTables(g, tp.items), inRT = function (x, y) { return rt.some(function (t) { return x >= t.x0 - 3 && x <= t.x1 + 3 && y >= t.top - 3 && y <= t.rowY[t.rowY.length - 1][1] + 3; }); };
+    var items = rt.length ? tp.items.filter(function (o) { return !inRT((o.x0 + o.x1) / 2, o.y - o.size * 0.35); }) : tp.items;
     g.paths.forEach(function (q) {
       var w = q.x1 - q.x0, h = q.y1 - q.y0;
+      if (rt.length && inRT((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2)) return;
       if (Math.min(w, h) < 2.5 && Math.max(w, h) > 40) { rules++; return; }
       if (q.fill && !isWhite(q.fill) && w * h > 300) { boxes++; boxArea += w * h; }
     });
-    var frags = buildFrags(tp.items), chars = 0; frags.forEach(function (f) { chars += fragText(f).length; });
+    var frags = buildFrags(items), chars = 0; frags.forEach(function (f) { chars += fragText(f).length; });
     var perLine = frags.length ? chars / frags.length : 0;
     // a sidebar or two short-line columns side by side (CVs, brochures): flowing text would stack them
     var side = false; try { side = frags.length >= 8 && perLine < 40 && !!findGutter(frags, 0, vp.width); } catch (e) { side = false; }
@@ -1203,9 +1313,9 @@
         var rr = itemRuns(items, !!p.head, p.rtl);
         xmlP += rr.xml; plainP += rr.plain;
       });
-      if (p.bullet && !p.head && /^\s*[•●▪■◦‣∙·○◆►✓✔]\s*/.test(plainP)) {
-        var stripped = xmlP.replace(/(<w:t[^>]*>)\s*[•●▪■◦‣∙·○◆►✓✔][\s\u00a0]*/, '$1');
-        if (stripped !== xmlP) { xmlP = stripped.replace(/<w:r>(?:<w:rPr>(?:(?!<\/w:rPr>).)*<\/w:rPr>)?<w:t[^>]*><\/w:t><\/w:r>/, ''); plainP = plainP.replace(/^\s*[•●▪■◦‣∙·○◆►✓✔][\s\u00a0]*/, ''); p.symBullet = true; usedBullets = true; }
+      if (p.bullet && !p.head && /^\s*[•●▪■□❑❖➢→➔☑◦‣∙·○◆►✓✔]\s*/.test(plainP)) {
+        var stripped = xmlP.replace(/(<w:t[^>]*>)\s*[•●▪■□❑❖➢→➔☑◦‣∙·○◆►✓✔][\s\u00a0]*/, '$1');
+        if (stripped !== xmlP) { xmlP = stripped.replace(/<w:r>(?:<w:rPr>(?:(?!<\/w:rPr>).)*<\/w:rPr>)?<w:t[^>]*><\/w:t><\/w:r>/, ''); plainP = plainP.replace(/^\s*[•●▪■□❑❖➢→➔☑◦‣∙·○◆►✓✔][\s\u00a0]*/, ''); p.symBullet = true; usedBullets = true; }
       }
       plainP = plainP.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').trim();
       if (!plainP) return '';
@@ -1219,6 +1329,8 @@
       t.rows.forEach(function (cells, ri) {
         var rx = '', tl = [];
         cells.forEach(function (fr, ci) {
+          var gs = t.span ? t.span[ri][ci] : 1; if (!gs) return;
+          var vmx = t.vm ? t.vm[ri][ci] : 0, cw = 0; for (var k = 0; k < gs; k++) cw += t.widths[ci + k];
           var items = [];
           fr.sort(function (a, b) { return a.y - b.y || a.x0 - b.x0; }).forEach(function (f, fi) {
             if (fi > 0) items.push({ str: ' ', x0: f.x0, x1: f.x0, size: f.size, family: f.items[0].family, bold: false, italic: false });
@@ -1227,7 +1339,8 @@
           var rr = items.length ? itemRuns(items, false) : { xml: '', plain: '' };
           tl.push(rr.plain.trim()); countWords(rr.plain);
           var shd = t.fills && t.fills[ri] && t.fills[ri][ci] ? '<w:shd w:val="clear" w:color="auto" w:fill="' + t.fills[ri][ci] + '"/>' : '';
-          rx += '<w:tc><w:tcPr><w:tcW w:w="' + tw(t.widths[ci] * scale) + '" w:type="dxa"/>' + shd + '<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>' + rr.xml + '</w:p></w:tc>';
+          var al = t.align && t.align[ri] && t.align[ri][ci] ? '<w:jc w:val="' + t.align[ri][ci] + '"/>' : '';
+          rx += '<w:tc><w:tcPr><w:tcW w:w="' + tw(cw * scale) + '" w:type="dxa"/>' + (gs > 1 ? '<w:gridSpan w:val="' + gs + '"/>' : '') + (vmx === 1 ? '<w:vMerge w:val="restart"/>' : vmx === 2 ? '<w:vMerge/>' : '') + shd + '<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0"/>' + al + '</w:pPr>' + (vmx === 2 ? '' : rr.xml) + '</w:p></w:tc>';
         });
         rowsXml += '<w:tr>' + (t.pitch && t.pitch < t.size * 3.2 ? '<w:trPr><w:trHeight w:val="' + tw(t.pitch) + '" w:hRule="atLeast"/></w:trPr>' : '') + rx + '</w:tr>'; tlines.push(tl.join('\t'));
       });
@@ -1282,9 +1395,9 @@
           return '<w:rPr>' + (at < 0 ? inner + tag : inner.slice(0, at) + tag + inner.slice(at)) + '</w:rPr>';
         });
       }
-      function frame(x0, top, wPt, size, inner, rtl) {
+      function frame(x0, top, wPt, size, inner, rtl, lineH) {
         if (x0 + wPt > pg.w - 2) wPt = Math.max(10, pg.w - 2 - x0);   // a frame past the page edge gets pushed left
-        var lh = Math.max(6, size * 1.2), y = top;
+        var lh = lineH || Math.max(6, size * 1.2), y = top;
         return '<w:p><w:pPr><w:framePr w:w="' + tw(wPt) + '" w:hRule="auto" w:wrap="around" w:hAnchor="page" w:vAnchor="page" w:x="' + tw(x0) + '" w:y="' + tw(Math.max(0, y)) + '"/>' + (rtl ? '<w:bidi/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="' + Math.round(lh * 20) + '" w:lineRule="exact"/>' + (rtl ? '<w:jc w:val="right"/>' : '') + '</w:pPr>' + inner + '</w:p>';
       }
       if (pg.ocr) {
@@ -1295,7 +1408,40 @@
           lines.push(l.text);
         });
       } else {
-        buildFrags(pg.items, true).forEach(function (f) {
+        // Lines of one paragraph (same left edge, same size, evenly spaced, the
+        // line above running long) go into ONE frame that wraps like a Word
+        // paragraph, instead of one frame per PDF line.
+        var fr0 = buildFrags(pg.items, true), used = new Set(), groups = [];
+        var fragStr = function (f) { return f.items.map(function (q) { return q.str; }).join(''); };
+        fr0.forEach(function (f) {
+          if (used.has(f)) return; used.add(f); var g = [f], A = f;
+          while (true) {
+            var Aw = A.x1 - A.x0, Astr = fragStr(A);
+            if (Aw < 0.35 * pg.w || /[:]\s*$/.test(Astr) || RTL_CHARS.test(Astr)) break;
+            var B = fr0.find(function (c) {
+              if (used.has(c)) return false; var dy = c.y - A.y, cw = c.x1 - c.x0;
+              return dy > A.size * 0.9 && dy < A.size * 1.9 && Math.abs(c.x0 - g[0].x0) < Math.max(3, A.size * 0.3) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.8 * cw && !BULLET.test(fragStr(c)) && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x1 <= c.x0 + 1 && o.x1 > c.x0 - c.size * 2.5; }) && !(pg.gfx && pg.gfx.paths.some(function (q) { var w = q.x1 - q.x0, h = q.y1 - q.y0; return w < c.size && h < c.size && w > 0.8 && q.x1 <= c.x0 + 1 && q.x1 > c.x0 - c.size * 2.5 && q.y1 > c.y - c.size * 1.1 && q.y0 < c.y + 1; })) && (g.length < 2 || Math.abs(dy - (g[1].y - g[0].y)) < A.size * 0.25);
+            });
+            if (!B) break; used.add(B); g.push(B); A = B;
+          }
+          groups.push(g);
+        });
+        groups.filter(function (g) { return g.length > 1; }).forEach(function (g) {
+          var its = []; g.forEach(function (f, k) {
+            var li = f.items.slice().sort(function (a, b) { return a.x0 - b.x0; });
+            if (k) { var prev = its[its.length - 1], t = prev && prev.str || '';
+              if (/[A-Za-z]-$/.test(t) && /^[a-z]/.test(li[0] && li[0].str || '')) its[its.length - 1] = Object.assign({}, prev, { str: t.slice(0, -1) });
+              else its.push({ str: ' ', x0: f.x0, x1: f.x0, size: f.size, family: li[0].family, bold: false, italic: false }); }
+            li.forEach(function (q) { q.hl = null; its.push(q); });
+          });
+          var rr = itemRuns(its, true, false); if (!rr.plain.trim()) return;
+          var x0 = g[0].x0, x1 = Math.max.apply(null, g.map(function (f) { return f.x1; })), lineW = g.reduce(function (a, f) { return a + (f.x1 - f.x0); }, 0);
+          rr.xml = fitWidth(rr.xml, its.filter(function (q) { return q.str !== ' ' || q.y; }), lineW);
+          var pitch = (g[g.length - 1].y - g[0].y) / (g.length - 1);
+          xml += frame(x0, g[0].y - g[0].size * 0.95, x1 - x0 + 3, g[0].size, rr.xml, false, pitch);
+          lines.push(rr.plain);
+        });
+        groups.filter(function (g) { return g.length === 1; }).map(function (g) { return g[0]; }).forEach(function (f) {
           var raw = f.items.map(function (q) { return q.str; }).join('');
           var rtl = (raw.match(RTL_CHARS) ? (raw.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g) || []).length : 0) > (raw.match(/[A-Za-z]/g) || []).length;
           var its = f.items.slice().sort(function (a, b) { return rtl ? b.x1 - a.x1 : a.x0 - b.x0; });
