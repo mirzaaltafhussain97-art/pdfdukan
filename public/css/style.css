@@ -2771,9 +2771,13 @@ html[data-theme="dark"] .cs-ic{background:color-mix(in srgb,var(--ic-fg) 18%,tra
 .nav-item.has-dropdown:hover .nav-dropdown,.nav-item.has-dropdown:focus-within .nav-dropdown{transition-delay:0s,0s,0s}
 
 /* Footer with tool + guide columns */
-.footer-grid{grid-template-columns:2fr repeat(auto-fit,minmax(150px,1fr))}
-@media(max-width:900px){.footer-grid{grid-template-columns:1fr 1fr}}
-@media(max-width:520px){.footer-grid{grid-template-columns:1fr 1fr;gap:20px}}
+/* brand first, then one equal column per link group (4 on some pages, 5 on
+   others), all on one row; "2fr repeat(auto-fit,…)" is invalid CSS (auto-fit
+   cannot sit next to an fr track) and fell back to 4 columns, pushing the
+   last group to a second row */
+.footer-grid{grid-template-columns:minmax(0,1.5fr);grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:28px}
+@media(max-width:900px){.footer-grid{grid-template-columns:1fr 1fr;grid-auto-flow:row}.footer-brand{grid-column:1 / -1}}
+@media(max-width:520px){.footer-grid{grid-template-columns:1fr 1fr;grid-auto-flow:row;gap:20px}}
 
 /* Long lists scroll inside their own box instead of stretching the page */
 #fileList,#pnFiles,#wmFiles,#hpFiles,#lcFiles,#ocrFiles,#mdFiles,#spFiles,#ulList,.file-list,.files-list{max-height:min(460px,60vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border-2,#d6cfc9) transparent;padding-right:4px}
