@@ -581,7 +581,7 @@ const ScannerApp = (() => {
         '</div>'+
         '<div class="sdl-opts" id="sdlPdfOpts"></div>'+
         '<p class="sdl-note" id="sdlImgNote"></p>'+
-        '<div class="sdl-foot"><span class="sdl-count" id="sdlCount"></span><button type="button" class="sdl-dl" data-sdl="go">Download</button></div>'+
+        '<div class="sdl-foot"><span class="sdl-count" id="sdlCount"></span><div class="sdl-acts"><button type="button" class="sdl-share" data-sdl="share" title="Send to WhatsApp, Gmail and other apps"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Share</span></button><button type="button" class="sdl-dl" data-sdl="go">Download</button></div></div>'+
       '</div>';
       const st=document.createElement('style');st.textContent=
         '.sdl-backdrop{position:fixed;inset:0;z-index:10100;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:16px}'+
@@ -595,7 +595,11 @@ const ScannerApp = (() => {
         '.sdl-opts .pdf-options{margin:0}.sdl-opts .po-row{justify-content:space-between}'+
         '.sdl-note{font-size:13px;color:var(--text-3,#777);margin:2px 0 6px}'+
         '.sdl-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}.sdl-count{font-size:13px;color:var(--text-3,#777)}'+
-        '.sdl-dl{background:var(--primary,#ff6333);color:#fff;border:0;border-radius:10px;padding:11px 26px;font-weight:800;font-size:15px;cursor:pointer}.sdl-dl:hover{filter:brightness(1.08)}';
+        '.sdl-dl{background:var(--primary,#ff6333);color:#fff;border:0;border-radius:10px;padding:11px 26px;font-weight:800;font-size:15px;cursor:pointer}.sdl-dl:hover{filter:brightness(1.08)}'+
+        '.sdl-acts{display:flex;gap:8px}.sdl-share{display:inline-flex;align-items:center;gap:7px;background:transparent;color:var(--primary,#ff6333);border:1.5px solid var(--primary,#ff6333);border-radius:10px;padding:10px 16px;font-weight:800;font-size:15px;cursor:pointer}.sdl-share:hover{background:rgba(255,99,51,.08)}'+
+        '@media(max-width:420px){.sdl-dl{padding:11px 18px}.sdl-share{padding:10px 12px}}'+
+        '.sdl-apps{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.sdl-app{flex:1 1 120px;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 10px;border:1.5px solid var(--border,#ddd);border-radius:12px;color:inherit;text-decoration:none;font-weight:700;font-size:14px;background:transparent;cursor:pointer}.sdl-app:hover{border-color:var(--primary,#ff6333)}'+
+        '.sdl-msg{font-size:14px;line-height:1.5;margin:0;color:var(--text-2,#444)}';
       document.head.appendChild(st);document.body.appendChild(m);
       // Reuse the existing PDF option controls (same ids the export code reads).
       const opts=document.querySelector('#screen-export .pdf-options');if(opts)m.querySelector('#sdlPdfOpts').appendChild(opts);
@@ -604,6 +608,7 @@ const ScannerApp = (() => {
         const a=e.target.closest('[data-sdl]');
         if(e.target===m||(a&&a.dataset.sdl==='close')){_closeDownloadDialog();return;}
         if(a&&a.dataset.sdl==='go'){_closeDownloadDialog();if(_dlFormat==='pdf')exportAsPDF();else exportAsImages('jpeg');}
+        if(a&&a.dataset.sdl==='share'){_closeDownloadDialog();if(_dlFormat==='pdf')exportAsPDF('share');else exportAsImages('jpeg',false,'share');}
       });
       document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.classList.contains('show'))_closeDownloadDialog();});
     }
@@ -636,10 +641,11 @@ const ScannerApp = (() => {
     if (btnBackPages)   btnBackPages.onclick   = () => { showScreen('pages'); _renderPages(); };
   }
 
-  async function exportAsPDF() {
+  async function exportAsPDF(mode) {
     if (busy) return;
+    const share = mode === 'share';
     if (!state.pages.length) { toast('No pages to export', 'error'); return; }
-    const base = await _askFileName(_defaultBaseName(), 'pdf');
+    const base = await (share ? _askShareName : _askFileName)(_defaultBaseName(), 'pdf');
     if (base === null) return;
     showProcessing('Creating PDF…');
 
@@ -672,8 +678,10 @@ const ScannerApp = (() => {
         }
         await writer.request('page',{bytes,width,height,format},[bytes]);
       }
-      const result=await writer.request('finish');_downloadBlob(new Blob([result.bytes],{type:'application/pdf'}),`${base}.pdf`);
+      const result=await writer.request('finish'),pdf=new Blob([result.bytes],{type:'application/pdf'});
       hideProcessing();
+      if(share){_shareFiles([{blob:pdf,name:`${base}.pdf`}],'PDF');return;}
+      _downloadBlob(pdf,`${base}.pdf`);
       toast('PDF downloaded! ✓', 'success');
     } catch (e) {
       hideProcessing();
@@ -760,6 +768,12 @@ const ScannerApp = (() => {
 
   // Ask for a file name with the site's own Save As dialog (it sits above the
   // editor). Returns a clean base name without extension, or null if cancelled.
+  // Same Save As window, with its button reading "Share" while sharing.
+  function _askShareName(fallback, ext) {
+    const pr = _askFileName(fallback, ext), b = document.getElementById('cmFnameDl');
+    if (b) { const t = b.textContent; b.textContent = 'Share'; pr.finally(() => { b.textContent = t; }); }
+    return pr;
+  }
   async function _askFileName(fallback, ext) {
     let chosen;
     if (window.CMFilename) chosen = await CMFilename.prompt(`${fallback}.${ext}`);
@@ -779,10 +793,11 @@ const ScannerApp = (() => {
   // Images: one page downloads as a single image; several pages go into ONE
   // ZIP ("<name>_01.jpg", "<name>_02.jpg"…), because browsers block a burst of
   // separate automatic downloads.
-  async function exportAsImages(format = 'jpeg', forceZip = false) {
+  async function exportAsImages(format = 'jpeg', forceZip = false, mode) {
     if (busy) return;
     if (!state.pages.length) { toast('No pages to export', 'error'); return; }
     const ext = format === 'jpeg' ? 'jpg' : format;
+    if (mode === 'share') return _shareImages(format, ext);
     const zipped = forceZip || state.pages.length > 1;
     const base = await _askFileName(_defaultBaseName(), zipped ? 'zip' : ext);
     if (base === null) return;
@@ -804,6 +819,76 @@ const ScannerApp = (() => {
     }
   }
   function exportAsZIP() { return exportAsImages('jpeg', true); }
+
+  /* ── SHARE ────────────────────────────────────────────────────
+     Share opens the phone's own share menu (WhatsApp, Gmail, Drive, Bluetooth…)
+     with the finished file attached (Web Share API). Images go as separate JPGs,
+     because chat apps do not open ZIP files. A browser without file sharing
+     (e.g. Firefox, Chrome on Linux) downloads the file and offers WhatsApp Web
+     and Gmail, where the user attaches it: websites cannot attach files there. */
+  const _pad = n => Math.max(2, String(n).length);
+  async function _shareImages(format, ext) {
+    const n = state.pages.length;
+    const base = await _askShareName(_defaultBaseName(), ext);
+    if (base === null) return;
+    showProcessing(n > 1 ? `Preparing ${n} images…` : 'Preparing image…');
+    try {
+      const items = [];
+      for (let i = 0; i < n; i++) {
+        $('scanBusyText').textContent = n > 1 ? `Preparing image ${i + 1} / ${n}` : 'Preparing image…';
+        items.push({ blob: await _pageToBlob(state.pages[i], format), name: n > 1 ? `${base}_${String(i + 1).padStart(_pad(n), '0')}.${ext}` : `${base}.${ext}` });
+      }
+      hideProcessing(); _shareFiles(items, n > 1 ? 'images' : 'image', base);
+    } catch (e) { hideProcessing(); console.error('Image share error:', e); toast('Could not prepare the images. Please try again.', 'error'); }
+  }
+  function _filesFor(items) {
+    return items.map(it => new File([it.blob], it.name, { type: it.blob.type || (/\.pdf$/i.test(it.name) ? 'application/pdf' : 'image/jpeg') }));
+  }
+  function _canShare(files) { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files })); } catch (e) { return false; } }
+  async function _shareFiles(items, kind, base) {
+    const files = _filesFor(items);
+    if (!_canShare(files)) { _shareFallback(items, kind, base); return; }
+    try { await navigator.share({ files, title: items.length === 1 ? items[0].name : `${items.length} scanned pages` }); }
+    catch (e) {
+      if (e && e.name === 'AbortError') return;                                    // share menu closed
+      if (e && e.name === 'NotAllowedError') { _shareSheet(items, kind, base, true); return; } // needs a fresh tap
+      _shareFallback(items, kind, base);
+    }
+  }
+  // The file took a few seconds to build, so the browser wants one more tap
+  // before it opens the share menu (or the browser cannot share files at all).
+  function _shareSheet(items, kind, base, ready) {
+    let m = document.getElementById('scanShareSheet');
+    if (!m) { m = document.createElement('div'); m.id = 'scanShareSheet'; m.className = 'sdl-backdrop'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'sshTitle'); document.body.appendChild(m);
+      m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-ssh="close"]')) m.classList.remove('show'); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && m.classList.contains('show')) m.classList.remove('show'); }); }
+    const label = kind === 'PDF' ? 'PDF' : kind;
+    const subject = encodeURIComponent(items.length === 1 ? items[0].name : `${base || 'Scan'} (${items.length} pages)`);
+    const wa = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#25d366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/><path fill="#fff" d="M8.3 7.2c.2-.4.4-.4.7-.4h.5c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .6l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.8.9c.3.1.5.2.5.3.1.2.1.8-.2 1.5-.3.7-1.5 1.3-2 1.4-.5 0-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4z"/></svg>';
+    const gm = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#ea4335" d="M3 6.5 12 13l9-6.5V18a1.5 1.5 0 0 1-1.5 1.5H17v-8l-5 3.6-5-3.6v8H4.5A1.5 1.5 0 0 1 3 18z"/><path fill="#c5221f" d="M3 6.5V6a1.5 1.5 0 0 1 2.4-1.2L12 9.6l6.6-4.8A1.5 1.5 0 0 1 21 6v.5L12 13z"/></svg>';
+    m.innerHTML = '<div class="sdl-panel"><div class="sdl-head"><h2 id="sshTitle">' + (ready ? (kind === 'images' ? 'Your images are ready' : `Your ${label} is ready`) : 'Send your file') + '</h2><button type="button" class="sdl-x" aria-label="Close" data-ssh="close">&#10005;</button></div>' +
+      (ready
+        ? '<p class="sdl-msg">Tap Share to choose WhatsApp, Gmail or any other app.</p><div class="sdl-foot"><span></span><div class="sdl-acts"><button type="button" class="sdl-share" data-ssh="save">Download</button><button type="button" class="sdl-dl" data-ssh="share">Share</button></div></div>'
+        : '<p class="sdl-msg">This browser can\'t open the share menu, so the file was downloaded. Open WhatsApp or Gmail below and attach the downloaded file.</p>' +
+          '<div class="sdl-apps"><a class="sdl-app" href="https://web.whatsapp.com/" target="_blank" rel="noopener">' + wa + 'WhatsApp</a><a class="sdl-app" href="https://mail.google.com/mail/?view=cm&fs=1&su=' + subject + '" target="_blank" rel="noopener">' + gm + 'Gmail</a><a class="sdl-app" href="mailto:?subject=' + subject + '">Email app</a></div>');
+    m.querySelector('[data-ssh="share"]')?.addEventListener('click', async () => {
+      m.classList.remove('show');
+      try { await navigator.share({ files: _filesFor(items), title: items.length === 1 ? items[0].name : `${items.length} scanned pages` }); }
+      catch (e) { if (!e || e.name !== 'AbortError') _shareFallback(items, kind, base); }
+    });
+    m.querySelector('[data-ssh="save"]')?.addEventListener('click', () => { m.classList.remove('show'); _saveItems(items, base); });
+    m.classList.add('show'); setTimeout(() => m.querySelector('.sdl-dl,.sdl-app')?.focus(), 30);
+  }
+  async function _saveItems(items, base) {
+    if (items.length === 1) { _downloadBlob(items[0].blob, items[0].name); return; }
+    if (typeof JSZip === 'undefined') { items.forEach(it => _downloadBlob(it.blob, it.name)); return; }
+    const zip = new JSZip(); items.forEach(it => zip.file(it.name, it.blob));
+    _downloadBlob(await zip.generateAsync({ type: 'blob' }), `${base || _defaultBaseName()}.zip`);
+  }
+  async function _shareFallback(items, kind, base) {
+    try { await _saveItems(items, base); } catch (e) { console.error('Save error:', e); }
+    _shareSheet(items, kind, base, false);
+  }
 
 
   function showProcessing(message){
