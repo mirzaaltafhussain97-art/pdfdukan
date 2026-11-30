@@ -4,7 +4,7 @@
 
 ## Tools
 
-- [Smart Scan](https://pdfdukan.com/scanner.html): AI document scanner with auto edge detection and Magic Pro enhancement. Works with camera or uploaded images.
+- [Smart Scan](https://pdfdukan.com/scanner.html): AI document scanner with auto edge detection and Smart Clean enhancement. Works with camera or uploaded images.
 - [Photo Scanner](https://pdfdukan.com/photo-scanner.html): Scan printed photos and pictures into straight, cropped JPG or PDF files, right in your browser.
 - [Image to PDF](https://pdfdukan.com/tools/image-to-pdf-converter.html): Convert JPG, PNG, WEBP images to PDF. Supports multi-page, A4/Letter/custom sizes.
 - [PDF to JPG](https://pdfdukan.com/tools/pdf-to-image-converter.html): Turn PDF pages into JPG, PNG or WebP images up to 600 DPI, or save the photos inside. Download one or a ZIP.

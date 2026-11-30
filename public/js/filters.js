@@ -1,7 +1,7 @@
 /* ================================================================
    CamMaster — Professional Document Filter Engine
    Browser-local document enhancement pipelines:
-   • Magic Color (Magic Pro): High-Dynamic-Range document normalization +
+   • Magic Color (Smart Clean): High-Dynamic-Range document normalization +
      unsharp masking + deep-black tone curve (0..12) + pure white paper (255)
    • B&W: Adaptive Gaussian Thresholding (handles shadows, keeps faint handwriting)
    • B&W Soft: High-contrast anti-aliased grayscale document (CamScanner B&W 2)
@@ -11,7 +11,7 @@
 ================================================================ */
 
 const FILTERS = [
-  { id: 'magicpro',  name: 'Magic Pro', icon: '🌟' },
+  { id: 'magicpro',  name: 'Smart Clean', icon: '🌟' },
   { id: 'enhance',   name: 'Enhance',     icon: '✨' },
   { id: 'noshadow',  name: 'No Shadow',   icon: '🔆' },
   { id: 'bw',        name: 'B&W',         icon: '⬛' },
@@ -235,7 +235,7 @@ function _fieldTone(data, w, h, mode) {
   if (!field || field.covered > 0.55 || (mode !== 'eco' && ar > 1.45 && ar < 1.75 && field.tinted2 > 0.2)) return false;
   _applyPaperTone(data, w, h, field, mode); return true;
 }
-/* No Shadow: same light correction as Magic Pro, natural tones kept. */
+/* No Shadow: same light correction as Smart Clean, natural tones kept. */
 function _noShadowField(data, w, h) {
   if (_scanPhotoFrame(data, w, h)) return false;
   const field = _paperField(data, w, h);
@@ -1062,7 +1062,7 @@ function _applyInvert(data) {
    scanning app makes one: everything but the ruling goes, and the ruling is
    redrawn clean along the lines found in the photo, so it stays whole where
    words crossed it and straight where the dewarp straightened the page.
-   Other pages are left as a clean Magic Pro scan: on a printed page, writing
+   Other pages are left as a clean Smart Clean scan: on a printed page, writing
    cannot be told apart from print safely, and printed text must never be
    lost. Returns 'ruling', 'table' (a printed form or table: left alone) or
    'none'. */

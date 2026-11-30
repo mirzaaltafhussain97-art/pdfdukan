@@ -213,7 +213,7 @@ const ScannerApp = (() => {
     }
     grid.replaceChildren();
     for(const id of ['original','enhance','magicpro','lighten','noshadow','bw','eco','handwriting']){
-      const label=id==='handwriting'?'Remove Handwriting':id==='magicpro'?'Magic Pro':FILTERS.find(f=>f.id===id).name;
+      const label=id==='handwriting'?'Remove Handwriting':id==='magicpro'?'Smart Clean':FILTERS.find(f=>f.id===id).name;
       const b=document.createElement('button');b.type='button';b.className='filter-card'+(id===state.currentFilter?' active':'');b.dataset.filter=id;b.setAttribute('aria-pressed',String(id===state.currentFilter));
       const icon=document.createElement('span');icon.className='scan-filter-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML=filterIcons[id];
       const text=document.createElement('span');text.className='fc-label';text.textContent=label;b.append(icon,text);
