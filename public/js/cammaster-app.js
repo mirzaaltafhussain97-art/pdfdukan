@@ -40,7 +40,7 @@
   var path = location.pathname, OFFER = /^\/($|index\.html|scanner\.html|photo-scanner\.html|tools\.html)/.test(path);
   // "Not now" hides the offer for this visit only; the menu's install card
   // stays available. An installed app is remembered for good.
-  var DISMISS = 'cm_install_dismissed', snoozed = +(ls.get(DISMISS) || 0) > Date.now();
+  var DISMISS = 'cm_install_dismissed', snoozed = +(ls.get(DISMISS) || 0) > Date.now(), installed = snoozed && +(ls.get(DISMISS) || 0) > Date.now() + 365 * 864e5;
   try { if (sessionStorage.getItem('cm_install_later') === '1') snoozed = true; } catch (e) {}
   var ua = navigator.userAgent || '', iOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var safari = iOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
@@ -59,6 +59,12 @@
       '.cm-install .cm-x:hover{background:var(--card-2,#222)}' +
       '@media(max-width:900px){.cm-install{left:12px;right:12px;bottom:calc(92px + env(safe-area-inset-bottom,0px))}}' +
       '.cm-app .cm-install,.scan-editor-open .cm-install{display:none!important}' +
+      '.cm-app-get{display:none;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border,#333);border-radius:16px;background:var(--card,#1a1a1a);color:var(--text,#f0f0f0)}' +
+      '.cm-app-get[hidden]{display:none!important}.cm-app-get img{width:40px;height:40px;border-radius:10px;flex:none}.cm-app-get div{flex:1;min-width:0}' +
+      '.cm-app-get b{display:block;font-size:14.5px}.cm-app-get small{display:block;font-size:12.5px;color:var(--text-3,#a0a0a0);line-height:1.35}' +
+      '.cm-app-get button{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--primary-fill,#cc4418);color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer;white-space:nowrap}' +
+      '@media(max-width:1000px){.cm-app-get{display:flex}}' +
+      '.cm-menu-install{display:block;width:100%;text-align:left;border:0;background:none;font-family:inherit;cursor:pointer;color:inherit}.cm-menu-install[hidden]{display:none}' +
       // inside the installed app the page header is not needed for the scanner screens
       '.cm-app body{overscroll-behavior-y:contain}';
     d.head.appendChild(s);
@@ -86,7 +92,17 @@
     d.body.appendChild(chip);
   }
   addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; setTimeout(function () { show('prompt'); }, 2500); });
-  addEventListener('appinstalled', function () { close(false); ls.set(DISMISS, String(Date.now() + 3650 * 864e5)); if (window.gtag) gtag('event', 'app_installed'); });
+  addEventListener('appinstalled', function () { close(false); installed = true; ls.set(DISMISS, String(Date.now() + 3650 * 864e5)); syncEntries(); if (window.gtag) gtag('event', 'app_installed'); });
+  // Chrome (Android) can tell whether the app is on this phone; an install
+  // remembered here but since removed must not hide the offer for years.
+  if (navigator.getInstalledRelatedApps && !inApp) {
+    navigator.getInstalledRelatedApps().then(function (apps) {
+      var has = !!(apps && apps.length);
+      if (!has && installed) { installed = false; snoozed = false; ls.set(DISMISS, '0'); }
+      if (has) installed = true;
+      syncEntries();
+    }).catch(function () {});
+  }
   if (safari && !inApp) setTimeout(function () { show('ios'); }, 4000);
 
 
@@ -163,9 +179,25 @@
   window.CamMasterLogo = logo;
 
   // Let any page offer the install from its own button or menu link.
+  /* Install from a button or menu item, whatever the browser allows right
+     now: its own install dialog when it offers one; otherwise the steps for
+     this browser (it keeps quiet for a while after a "not now", and on an
+     iPhone only Share > Add to Home Screen installs). */
+  function say(msg) { if (typeof window.toast === 'function') window.toast(msg, 'info', 9000); else { var t = d.createElement('div'); t.className = 'cm-install'; t.setAttribute('role', 'status'); t.textContent = msg; style(); d.body.appendChild(t); setTimeout(function () { t.remove(); }, 9000); } }
+  function installNow() {
+    if (deferred) { var e = deferred; deferred = null; close(false); e.prompt();
+      e.userChoice.then(function (c) { if (window.gtag) gtag('event', 'app_install_prompt', { outcome: c && c.outcome }); syncEntries(); }); return true; }
+    if (installed) { say('CamMaster is already installed on this device. Open it from your home screen or app list.'); return false; }
+    if (iOS) { say(safari ? 'Tap Share (the square with the arrow) at the bottom, then “Add to Home Screen”.' : 'On iPhone, open pdfdukan.com in Safari, tap Share, then “Add to Home Screen”.'); return false; }
+    var mobile = /Android|Mobi/i.test(ua);
+    if (!mobile && /Firefox\//.test(ua)) { say('Firefox on a computer cannot install web apps. Open pdfdukan.com in Chrome or Edge to install CamMaster.'); return false; }
+    say(mobile ? 'Tap the browser menu ⋮ (top right), then “Install app” or “Add to Home screen”.' : 'Click the install icon at the right end of the address bar, or open the browser menu ⋮ and choose “Install CamMaster”.');
+    return false;
+  }
   window.CamMasterApp = {
     canInstall: function () { return !!deferred; },
-    install: function () { if (deferred) { deferred.prompt(); deferred = null; return true; } if (iOS) { snoozed = false; show('ios'); } return false; },
+    install: installNow,
+    get installed() { return installed; },
     inApp: inApp
   };
 
@@ -176,13 +208,28 @@
     if (search && !search._cm) { search._cm = 1; search.addEventListener('click', function () {
       if (typeof window.toggleMobileNav !== 'function') return;
       window.toggleMobileNav(); setTimeout(function () { var i = d.querySelector('#mobileNavDrawer .mnd-search input'); if (i) i.focus(); }, 80); }); }
-    var card = d.getElementById('cmSideApp'), btn = d.getElementById('cmSideInstall');
-    if (!card || !btn) return;
-    var sync = function () { card.hidden = !(!inApp && deferred); };
-    btn.onclick = function () { if (!deferred) return; var e = deferred; deferred = null; e.prompt(); e.userChoice.then(function (c) { if (window.gtag) gtag('event', 'app_install_prompt', { outcome: c && c.outcome }); }); close(false); sync(); };
-    addEventListener('beforeinstallprompt', function () { setTimeout(sync, 0); });
-    addEventListener('appinstalled', sync);
-    sync();
+    var btn = d.getElementById('cmSideInstall'); if (btn) btn.onclick = installNow;
+    if (inApp) return;
+    // phones: an install card on the start screens and an item in the menu
+    var main = d.querySelector('.cm-main .scanner-upload');
+    if (main && !d.getElementById('cmAppGet')) { style();
+      var card = d.createElement('div'); card.className = 'cm-app-get'; card.id = 'cmAppGet';
+      card.innerHTML = '<img src="/icons/cammaster-192.png" alt="" width="40" height="40"><div><b>CamMaster app</b><small id="cmAppGetText">Scan and all PDF tools in one app, works offline</small></div><button type="button" id="cmAppGetBtn">Install</button>';
+      main.parentNode.insertBefore(card, main.nextSibling); d.getElementById('cmAppGetBtn').onclick = installNow; }
+    var drawer = d.getElementById('mobileNavDrawer');
+    if (drawer && !d.getElementById('cmMenuInstall')) { style();
+      var item = d.createElement('button'); item.type = 'button'; item.className = 'mnd-link cm-menu-install'; item.id = 'cmMenuInstall'; item.textContent = '📲 Install the CamMaster app';
+      item.onclick = function () { if (typeof window.toggleMobileNav === 'function' && drawer.classList.contains('open')) window.toggleMobileNav(); installNow(); };
+      var first = drawer.querySelector('.mnd-link'); if (first && first.nextSibling) drawer.insertBefore(item, first.nextSibling); else drawer.appendChild(item); }
+    syncEntries();
+    addEventListener('beforeinstallprompt', function () { setTimeout(syncEntries, 0); });
+  }
+  function syncEntries() {
+    var side = d.getElementById('cmSideApp'); if (side) side.hidden = inApp || installed;
+    var item = d.getElementById('cmMenuInstall'); if (item) item.hidden = inApp || installed;
+    var card = d.getElementById('cmAppGet'); if (card) { card.hidden = inApp; var t = d.getElementById('cmAppGetText'), b = d.getElementById('cmAppGetBtn');
+      if (installed) { if (t) t.textContent = 'Installed on this device — open it from your home screen'; if (b) b.hidden = true; }
+      else { if (t) t.textContent = 'Scan and all PDF tools in one app, works offline'; if (b) b.hidden = false; } }
   }
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', bindMenu); else bindMenu();
 })();
