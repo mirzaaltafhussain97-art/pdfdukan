@@ -601,11 +601,13 @@ const ScannerApp = (() => {
         '@media(max-width:420px){.sdl-dl{padding:11px 18px}.sdl-share{padding:10px 12px}}'+
         '.sdl-apps{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.sdl-app{flex:1 1 120px;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 10px;border:1.5px solid var(--border,#ddd);border-radius:12px;color:inherit;text-decoration:none;font-weight:700;font-size:14px;background:transparent;cursor:pointer}.sdl-app:hover{border-color:var(--primary,#ff6333)}'+
         '.sdl-idnote{background:rgba(255,99,51,.07);border-radius:10px;padding:9px 11px;margin-top:10px;color:var(--text-2,#444)}.sdl-idnote b{color:var(--text,#111)}.sdl-idnote.warn{background:#fff3cd;color:#7a5200}'+
+        '.po-check label{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;flex-wrap:wrap}.po-check input{width:18px;height:18px;accent-color:var(--primary,#ff6333);margin:0}.po-check small{font-weight:400;color:var(--text-3,#777)}'+
         '.sdl-msg{font-size:14px;line-height:1.5;margin:0;color:var(--text-2,#444)}';
       document.head.appendChild(st);document.body.appendChild(m);
       // Reuse the existing PDF option controls (same ids the export code reads).
       const opts=document.querySelector('#screen-export .pdf-options');if(opts)m.querySelector('#sdlPdfOpts').appendChild(opts);
       document.getElementById('pdfLayout')?.addEventListener('change',_syncDl);
+      document.getElementById('pdfDuplex')?.addEventListener('change',_syncDl);
       m.addEventListener('click',e=>{
         const f=e.target.closest('[data-fmt]');if(f){_dlFormat=f.dataset.fmt;_syncDl();return;}
         const a=e.target.closest('[data-sdl]');
@@ -627,6 +629,7 @@ const ScannerApp = (() => {
     [['pdfPageSize',img&&!idSel],['pdfOrientation',img&&!idSel],['pdfQuality',img]].forEach(([id,h])=>{const r=row(id);if(r)r.hidden=h;});
     const isId=/^id/.test(document.getElementById('pdfLayout')?.value||'');
     const cr=document.getElementById('pdfCopiesRow');if(cr)cr.hidden=!isId;
+    const dr=document.getElementById('pdfDuplexRow');if(dr)dr.hidden=!isId;
     // ID cards are paired by order: pages 1+2 are card 1, 3+4 card 2, ...
     // Say so plainly, and warn when a card is missing a side, so one
     // person's front is never printed with someone else's back.
@@ -716,14 +719,15 @@ const ScannerApp = (() => {
   function _idSheets(){
       const layout=document.getElementById('pdfLayout')?.value||'one';
       if(layout!=='id2'&&layout!=='idduplex')return null;
+      const duplex=layout==='idduplex'||!!document.getElementById('pdfDuplex')?.checked;
       // ID cards: each front+back pair is printed "copies" times, 4 rows per sheet.
       // Double-sided: fronts on one page, backs on the next at the mirrored
       // place, so printing both sides (flip on long edge) makes real copies.
       const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),ID_ROWS=4,sheets=[];
       // Several cards share a sheet while there is room: the next card starts
       // on the next free row instead of a new page.
-      if(layout==='id2'){let cur=null;for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c++){if(!cur||cur.rows.length>=ID_ROWS){cur={rows:[]};sheets.push(cur);}cur.rows.push(state.pages.slice(k,k+2));}}
-      if(layout==='idduplex'){const SLOTS=2*ID_ROWS,packs=[];let cur=null;
+      if(!duplex){let cur=null;for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c++){if(!cur||cur.rows.length>=ID_ROWS){cur={rows:[]};sheets.push(cur);}cur.rows.push(state.pages.slice(k,k+2));}}
+      if(duplex){const SLOTS=2*ID_ROWS,packs=[];let cur=null;
         for(let k=0;k<state.pages.length;k+=2){const pair=state.pages.slice(k,k+2);
           if(cur&&cur.slots.length%2)cur.slots.push(null);            // a new card starts on a new row
           for(let c=0;c<copies;c++){if(!cur||cur.slots.length>=SLOTS){cur={slots:[]};packs.push(cur);}cur.slots.push(pair);}}

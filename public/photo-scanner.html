@@ -326,9 +326,11 @@
             <label for="pdfLayout">Layout</label>
             <select id="pdfLayout">
               <option value="one" selected>One scan per page</option>
-              <option value="id2">ID card: front &amp; back on one page</option>
-              <option value="idduplex">ID card: double-sided print</option>
+              <option value="id2">ID card (front &amp; back)</option>
             </select>
+          </div>
+          <div class="po-row po-check" id="pdfDuplexRow" hidden>
+            <label for="pdfDuplex"><input type="checkbox" id="pdfDuplex"> Double-sided print <small>(front on page 1, back on page 2)</small></label>
           </div>
           <div class="po-row" id="pdfCopiesRow" hidden>
             <label for="pdfCopies">Copies</label>
@@ -503,7 +505,7 @@
 <script src="js/scan-renderer.js?v=20261130f"></script>
 <script src="js/scan-processor.js?v=20261130g"></script>
 <script src="js/scan-pdf-source.js?v=20261105_fixes"></script>
-<script src="js/scanner.js?v=20261130l"></script>
+<script src="js/scanner.js?v=20261130m"></script>
 
 <!-- AEO: FAQ + Related Tools (injected for GEO/AEO/SXO) -->
   <div style="max-width:760px;margin:26px auto 0;padding:14px 18px;background:var(--card-2);border:1px solid var(--border);border-radius:var(--radius)">
