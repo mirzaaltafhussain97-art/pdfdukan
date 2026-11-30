@@ -581,6 +581,7 @@ const ScannerApp = (() => {
         '</div>'+
         '<div class="sdl-opts" id="sdlPdfOpts"></div>'+
         '<p class="sdl-note" id="sdlImgNote"></p>'+
+        '<p class="sdl-note sdl-idnote" id="sdlIdNote" hidden></p>'+
         '<div class="sdl-foot"><span class="sdl-count" id="sdlCount"></span><div class="sdl-acts"><button type="button" class="sdl-share" data-sdl="share" title="Send to WhatsApp, Gmail and other apps"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Share</span></button><button type="button" class="sdl-dl" data-sdl="go">Download</button></div></div>'+
       '</div>';
       const st=document.createElement('style');st.textContent=
@@ -599,6 +600,7 @@ const ScannerApp = (() => {
         '.sdl-acts{display:flex;gap:8px}.sdl-share{display:inline-flex;align-items:center;gap:7px;background:transparent;color:var(--primary,#ff6333);border:1.5px solid var(--primary,#ff6333);border-radius:10px;padding:10px 16px;font-weight:800;font-size:15px;cursor:pointer}.sdl-share:hover{background:rgba(255,99,51,.08)}'+
         '@media(max-width:420px){.sdl-dl{padding:11px 18px}.sdl-share{padding:10px 12px}}'+
         '.sdl-apps{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.sdl-app{flex:1 1 120px;display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 10px;border:1.5px solid var(--border,#ddd);border-radius:12px;color:inherit;text-decoration:none;font-weight:700;font-size:14px;background:transparent;cursor:pointer}.sdl-app:hover{border-color:var(--primary,#ff6333)}'+
+        '.sdl-idnote{background:rgba(255,99,51,.07);border-radius:10px;padding:9px 11px;margin-top:10px;color:var(--text-2,#444)}.sdl-idnote b{color:var(--text,#111)}.sdl-idnote.warn{background:#fff3cd;color:#7a5200}'+
         '.sdl-msg{font-size:14px;line-height:1.5;margin:0;color:var(--text-2,#444)}';
       document.head.appendChild(st);document.body.appendChild(m);
       // Reuse the existing PDF option controls (same ids the export code reads).
@@ -619,7 +621,16 @@ const ScannerApp = (() => {
     const m=document.getElementById('scanDlDialog');if(!m)return;const n=state.pages.length;
     m.querySelectorAll('.sdl-fmt').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.fmt===_dlFormat)));
     m.querySelector('#sdlPdfOpts').hidden=_dlFormat!=='pdf';
-    const cr=document.getElementById('pdfCopiesRow');if(cr)cr.hidden=!/^id/.test(document.getElementById('pdfLayout')?.value||'');
+    const isId=/^id/.test(document.getElementById('pdfLayout')?.value||'');
+    const cr=document.getElementById('pdfCopiesRow');if(cr)cr.hidden=!isId;
+    // ID cards are paired by order: pages 1+2 are card 1, 3+4 card 2, ...
+    // Say so plainly, and warn when a card is missing a side, so one
+    // person's front is never printed with someone else's back.
+    const idn=m.querySelector('#sdlIdNote');
+    if(idn){idn.hidden=!(isId&&_dlFormat==='pdf');
+      if(!idn.hidden){const cards=Math.ceil(n/2),list=[];for(let k=0;k<Math.min(cards,4);k++)list.push(`Card ${k+1} = page ${2*k+1}`+(2*k+2<=n?` (front) + page ${2*k+2} (back)`:' (front only)'));
+        idn.classList.toggle('warn',n%2===1);
+        idn.innerHTML=list.join('<br>')+(cards>4?`<br>… ${cards} cards in all`:'')+(n%2===1?`<br><b>Card ${cards} has no back.</b> Add its back photo, or check the order in the page list.`:'<br>Wrong pair? Drag the pages into the right order first.');}}
     const note=m.querySelector('#sdlImgNote');note.hidden=_dlFormat!=='image';note.textContent=n>1?`${n} pages → ${n} JPG images in one ZIP file.`:'1 page → one JPG image.';
     m.querySelector('#sdlCount').textContent=`${n} page${n!==1?'s':''}`;
   }
