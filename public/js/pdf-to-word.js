@@ -1216,6 +1216,10 @@
       } else body = r(hf.text);
       return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:' + tag + ' xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="' + hf.jc + '"/></w:pPr>' + body + '</w:p></w:' + tag + '>';
     }
+    // designed pages built as editable flow (auto mode): content is placed from
+    // the page corner, so use small page margins
+    var edFlow = !o.exact && o.pages.length && o.pages.every(function (pg) { return pg.exact && !pg.ocr; });
+    if (edFlow) { ML = MR = 18; MT = 18; MB = 14; }
     var contentW = first.w - ML - MR;
     var bodyHalf = Math.max(12, Math.min(48, Math.round(o.body * 2)));
     var rtlDoc = RTL_LANG.test(o.lang);
@@ -1459,9 +1463,148 @@
       (pg.images || []).forEach(function () { });
       return xml;
     }
+    /* Editable layout for designed pages (CVs, forms): the page picture stays
+       behind, but the text is real Word flow. Blocks side by side go into
+       borderless table cells, blocks one under another are paragraphs with
+       the PDF's spacing, so typing or pressing Enter pushes the rest down
+       instead of running over the next box. */
+    function fitW(xml, its, wantPt) {
+      if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+      var have = 0;
+      its.forEach(function (it) { if (!it.str) return; measureCtx.font = (it.italic ? 'italic ' : '') + (it.bold ? 'bold ' : '') + '100px "' + (it.family || 'Arial') + '", Arial'; have += measureCtx.measureText(it.str).width / 100 * it.size; });
+      if (!have || !wantPt) return xml;
+      var pct = Math.round(Math.max(60, Math.min(140, wantPt / have * 100)));
+      if (Math.abs(pct - 100) < 3) return xml;
+      var tag = '<w:w w:val="' + pct + '"/>';
+      xml = xml.replace(/<w:r><w:t/g, '<w:r><w:rPr>' + tag + '</w:rPr><w:t').replace(/<w:r><w:tab/g, '<w:r><w:rPr>' + tag + '</w:rPr><w:tab');
+      return xml.replace(/<w:rPr>([\s\S]*?)<\/w:rPr>/g, function (m0, inner) {
+        if (inner.indexOf('<w:w ') >= 0) return m0;
+        var at = inner.search(/<w:(sz|szCs|shd|rtl)\b/);
+        return '<w:rPr>' + (at < 0 ? inner + tag : inner.slice(0, at) + tag + inner.slice(at)) + '</w:rPr>';
+      });
+    }
+    async function editablePage(pg) {
+      var xml = '', lines = [];
+      if (pg.bg) {
+        var idx = media.length + 1, id = 'rIdImg' + idx, name = 'page' + idx + '.jpeg';
+        media.push({ name: name, blob: pg.bg });
+        rels.push('<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + name + '"/>');
+        var cx = emu(pg.w), cy = emu(pg.h), did = 100 + idx;
+        xml += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + did + '" name="Page ' + idx + '"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + did + '" name="' + name + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+      }
+      // paragraph units (same grouping as the exact layout; justified word gaps stay inside a line)
+      var fr0 = buildFrags(pg.items, false), used = new Set(), groups = [];
+      var fragStr = function (f) { return f.items.map(function (q) { return q.str; }).join(''); };
+      fr0.forEach(function (f) {
+        if (used.has(f)) return; used.add(f); var g = [f], A = f;
+        while (true) {
+          var Aw = A.x1 - A.x0, Astr = fragStr(A);
+          if (Aw < 0.35 * pg.w * (g.length > 1 ? 0 : 1) && Aw < 0.2 * pg.w || /[:]\s*$/.test(Astr) || RTL_CHARS.test(Astr)) break;
+          var B = fr0.find(function (c) {
+            if (used.has(c)) return false; var dy = c.y - A.y, cw = c.x1 - c.x0;
+            return dy > A.size * 0.9 && dy < A.size * 1.9 && Math.abs(c.x0 - g[0].x0) < Math.max(3, A.size * 0.3) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.8 * cw && !BULLET.test(fragStr(c))
+              && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x1 <= c.x0 + 1 && o.x1 > c.x0 - c.size * 2.5; })
+              && !(pg.gfx && pg.gfx.paths.some(function (q) { var w = q.x1 - q.x0, h = q.y1 - q.y0; return w < c.size && h < c.size && w > 0.8 && q.x1 <= c.x0 + 1 && q.x1 > c.x0 - c.size * 2.5 && q.y1 > c.y - c.size * 1.1 && q.y0 < c.y + 1; }))
+              && (g.length < 2 || Math.abs(dy - (g[1].y - g[0].y)) < A.size * 0.25);
+          });
+          if (!B) break; used.add(B); g.push(B); A = B;
+        }
+        groups.push(g);
+      });
+      var units = groups.map(function (g) {
+        var its = [], rtl = false;
+        g.forEach(function (f, k) {
+          var raw = fragStr(f);
+          var r = (raw.match(RTL_CHARS) ? (raw.match(/[֐-ࣿיִ-﷿ﹰ-﻿]/g) || []).length : 0) > (raw.match(/[A-Za-z]/g) || []).length; rtl = rtl || r;
+          var li = f.items.slice().sort(function (a, b) { return r ? b.x1 - a.x1 : a.x0 - b.x0; });
+          if (k) { var prev = its[its.length - 1], t = prev && prev.str || '';
+            if (/[A-Za-z]-$/.test(t) && /^[a-z]/.test(li[0] && li[0].str || '')) its[its.length - 1] = Object.assign({}, prev, { str: t.slice(0, -1) });
+            else its.push({ str: ' ', x0: f.x0, x1: f.x0, size: f.size, family: li[0].family, bold: false, italic: false }); }
+          li.forEach(function (q) { q.hl = null; its.push(q); });
+        });
+        var pitch = g.length > 1 ? (g[g.length - 1].y - g[0].y) / (g.length - 1) : g[0].size * 1.2;
+        var x0 = Math.min.apply(null, g.map(function (f) { return f.x0; })), x1 = Math.max.apply(null, g.map(function (f) { return f.x1; }));
+        var top = g[0].y - g[0].size * 0.95;
+        var just = g.length > 2 && g.slice(0, -1).every(function (f) { return x1 - f.x1 < 2; }) && g[g.length - 1].x1 < x1 - 6;
+        return { g: g, its: its, rtl: rtl, just: just, x0: x0, x1: x1, top: top, bot: top + pitch * g.length, lh: Math.max(6, pitch), n: g.length, size: g[0].size, lineW: g.reduce(function (a, f) { return a + (f.x1 - f.x0); }, 0) };
+      }).filter(function (u) { return u.its.some(function (q) { return q.str && q.str.trim(); }); });
+      // a single line gets a little slack so a wider replacement font never wraps it
+      function runsOf(u) { var rr = itemRuns(u.its, true, u.rtl); lines.push(rr.plain); return fitW(rr.xml, u.its, u.lineW * (u.n > 1 ? 1 : 0.96)); }
+      function para(before, lh, inner, ind, extra, indR) {
+        return '<w:p><w:pPr>' + (extra || '') + '<w:spacing w:before="' + Math.max(0, tw(before)) + '" w:after="0" w:line="' + Math.max(20, tw(lh)) + '" w:lineRule="exact"/><w:ind w:left="' + tw(ind) + '" w:right="' + tw(Math.max(0, indR || 0)) + '"/></w:pPr>' + inner + '</w:p>';
+      }
+      // returns { xml, h } for units inside [x0,x1], starting at y = top
+      function layout(us, X0, X1, top, depth) {
+        var out = '', cur = top;
+        us = us.slice().sort(function (a, b) { return a.top - b.top || a.x0 - b.x0; });
+        // horizontal bands: no unit crosses the cut
+        var bands = [], b = null;
+        us.forEach(function (u) { if (b && u.top < b.bot - 0.5) { b.us.push(u); b.bot = Math.max(b.bot, u.bot); } else { b = { us: [u], top: u.top, bot: u.bot }; bands.push(b); } });
+        bands.forEach(function (B) {
+          // one-line band with several pieces (e.g. "Phone ... Email ... Location"): one paragraph with tab stops
+          var single = B.us.every(function (u) { return u.n === 1; }) && B.us.every(function (u) { return u.top < B.us[0].bot - 0.3 * B.us[0].lh; });
+          var cols = single || depth > 3 ? null : splitCols(B.us, X0, X1);
+          var before = Math.max(0, B.top - cur);
+          if (cols) {
+            if (before >= 1) out += para(0, before, '', 0);
+            var grid = '', row = '', hMax = 0;
+            cols.forEach(function (c) {
+              var r = layout(c.us, c.x0, c.x1, B.top, depth + 1); hMax = Math.max(hMax, r.h);
+              var inner = r.xml || para(0, 6, '', 0);
+              if (!/<\/w:p>$/.test(inner)) inner += para(0, 1, '', 0);
+              grid += '<w:gridCol w:w="' + tw(c.x1 - c.x0) + '"/>';
+              row += '<w:tc><w:tcPr><w:tcW w:w="' + tw(c.x1 - c.x0) + '" w:type="dxa"/></w:tcPr>' + inner + '</w:tc>';
+            });
+            var nil = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (e) { return '<w:' + e + ' w:val="nil"/>'; }).join('');
+            out += '<w:tbl><w:tblPr><w:tblW w:w="' + tw(X1 - X0) + '" w:type="dxa"/><w:tblInd w:w="0" w:type="dxa"/><w:tblBorders>' + nil + '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>' + grid + '</w:tblGrid><w:tr>' + row + '</w:tr></w:tbl>';
+            cur = B.top + hMax;
+          } else {
+            var row2 = B.us.slice().sort(function (a, c) { return a.x0 - c.x0; });
+            if (row2.length === 1 || !single) {
+              row2.sort(function (a, c) { return a.top - c.top; }).forEach(function (u, k) {
+                var bf = k === 0 ? before : Math.max(0, u.top - cur);
+                // a wrapped paragraph keeps the PDF's line width, so it breaks where the PDF did
+                out += para(bf, u.lh, runsOf(u), Math.max(0, u.x0 - X0), u.rtl ? '<w:bidi/><w:jc w:val="right"/>' : u.just ? '<w:jc w:val="both"/>' : '', u.n > 1 ? X1 - u.x1 - 2 : 0);
+                cur = Math.max(cur, u.top) + u.lh * u.n;
+              });
+            } else {
+              var tabs = '', inner = '';
+              row2.forEach(function (u, k) {
+                if (k) { tabs += '<w:tab w:val="left" w:pos="' + tw(u.x0 - X0) + '"/>'; inner += '<w:r><w:tab/></w:r>'; }
+                inner += runsOf(u);
+              });
+              var lh = Math.max.apply(null, row2.map(function (u) { return u.lh; }));
+              out += para(before, lh, inner, Math.max(0, row2[0].x0 - X0), tabs ? '<w:tabs>' + tabs + '</w:tabs>' : '');
+              cur = B.top + lh;
+            }
+          }
+        });
+        return { xml: out, h: cur - top };
+      }
+      // vertical gutters inside a band: x ranges no unit covers
+      function splitCols(us, X0, X1) {
+        if (us.length < 2) return null;
+        var iv = us.map(function (u) { return [u.x0, u.x1]; }).sort(function (a, b) { return a[0] - b[0]; }), cuts = [], end = iv[0][1];
+        for (var i = 1; i < iv.length; i++) { if (iv[i][0] - end >= 6) cuts.push((iv[i][0] + end) / 2); end = Math.max(end, iv[i][1]); }
+        if (!cuts.length) return null;
+        var edges = [X0].concat(cuts, [X1]), cols = [];
+        for (var k = 0; k < edges.length - 1; k++) {
+          var a = edges[k], c = edges[k + 1];
+          cols.push({ x0: a, x1: c, us: us.filter(function (u) { var m = (u.x0 + u.x1) / 2; return m >= a && m < c; }) });
+        }
+        return cols.filter(function (c) { return c.us.length; }).length >= 2 ? cols : null;
+      }
+      var X0 = ML, X1 = pg.w - MR;
+      units.forEach(function (u) { if (u.x0 < X0) u.x0 = X0; if (u.x1 > X1) u.x1 = X1; });
+      xml += layout(units, X0, X1, MT, 0).xml;
+      lines.forEach(function (t) { countWords(t); paras++; });
+      text.push(lines.join('\n'));
+      return xml;
+    }
     for (var pi = 0; pi < o.pages.length; pi++) {
       var pg = o.pages[pi];
       if (pi > 0) { if (o.pageBreaks || o.exact || pg.exact || (o.pages[pi - 1] && o.pages[pi - 1].exact)) body += '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>'; text.push(''); }
+      if (edFlow) { body += await editablePage(pg); continue; }
       if (o.exact || pg.exact) { body += await exactPage(pg); continue; }
       var prevBottom = MT, pending = [];
       for (var bi = 0; bi < pg.blocks.length; bi++) {
