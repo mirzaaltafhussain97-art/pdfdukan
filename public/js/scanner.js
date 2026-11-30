@@ -620,18 +620,22 @@ const ScannerApp = (() => {
   function _syncDl(){
     const m=document.getElementById('scanDlDialog');if(!m)return;const n=state.pages.length;
     m.querySelectorAll('.sdl-fmt').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.fmt===_dlFormat)));
-    m.querySelector('#sdlPdfOpts').hidden=_dlFormat!=='pdf';
+    // Image keeps the Layout/Copies choice (ID card sheets as JPG); page size
+    // and orientation only matter there for ID sheets, quality is PDF only.
+    const idSel=/^id/.test(document.getElementById('pdfLayout')?.value||''),img=_dlFormat==='image',row=id=>document.getElementById(id)?.closest('.po-row');
+    m.querySelector('#sdlPdfOpts').hidden=false;
+    [['pdfPageSize',img&&!idSel],['pdfOrientation',img&&!idSel],['pdfQuality',img]].forEach(([id,h])=>{const r=row(id);if(r)r.hidden=h;});
     const isId=/^id/.test(document.getElementById('pdfLayout')?.value||'');
     const cr=document.getElementById('pdfCopiesRow');if(cr)cr.hidden=!isId;
     // ID cards are paired by order: pages 1+2 are card 1, 3+4 card 2, ...
     // Say so plainly, and warn when a card is missing a side, so one
     // person's front is never printed with someone else's back.
     const idn=m.querySelector('#sdlIdNote');
-    if(idn){idn.hidden=!(isId&&_dlFormat==='pdf');
+    if(idn){idn.hidden=!isId;
       if(!idn.hidden){const cards=Math.ceil(n/2),list=[];for(let k=0;k<Math.min(cards,4);k++)list.push(`Card ${k+1} = page ${2*k+1}`+(2*k+2<=n?` (front) + page ${2*k+2} (back)`:' (front only)'));
         idn.classList.toggle('warn',n%2===1);
         idn.innerHTML=list.join('<br>')+(cards>4?`<br>… ${cards} cards in all`:'')+(n%2===1?`<br><b>Card ${cards} has no back.</b> Add its back photo, or check the order in the page list.`:'<br>Wrong pair? Drag the pages into the right order first.');}}
-    const note=m.querySelector('#sdlImgNote');note.hidden=_dlFormat!=='image';note.textContent=n>1?`${n} pages → ${n} JPG images in one ZIP file.`:'1 page → one JPG image.';
+    const note=m.querySelector('#sdlImgNote');note.hidden=_dlFormat!=='image';const sh=_idSheets();note.textContent=sh?(sh.length>1?`ID card sheets → ${sh.length} JPG images (A4 size) in one ZIP file.`:'ID card sheet → one JPG image (A4 size).'):n>1?`${n} pages → ${n} JPG images in one ZIP file.`:'1 page → one JPG image.';
     m.querySelector('#sdlCount').textContent=`${n} page${n!==1?'s':''}`;
   }
   function _closeDownloadDialog(){document.getElementById('scanDlDialog')?.classList.remove('show');}
@@ -678,19 +682,7 @@ const ScannerApp = (() => {
         const doc=new jsPDF({orientation,unit:'mm',format:pageSize});let index=0;
         writer={async request(method,data){if(method==='page'){if(index++)doc.addPage();const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),s=Math.min(W/data.width,H/data.height),w=data.width*s,h=data.height*s;doc.addImage(new Uint8Array(data.bytes),data.format||'JPEG',(W-w)/2,(H-h)/2,w,h);}if(method==='finish')return {bytes:doc.output('arraybuffer')};},dispose(){}};
       }
-      const layout=document.getElementById('pdfLayout')?.value||'one',idLayout=layout==='id2'||layout==='idduplex';
-      // ID cards: each front+back pair is printed "copies" times, 4 rows per sheet.
-      // Double-sided: fronts on one page, backs on the next at the mirrored
-      // place, so printing both sides (flip on long edge) makes real copies.
-      const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),ID_ROWS=4,sheets=[];
-      // Several cards share a sheet while there is room: the next card starts
-      // on the next free row instead of a new page.
-      if(layout==='id2'){let cur=null;for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c++){if(!cur||cur.rows.length>=ID_ROWS){cur={rows:[]};sheets.push(cur);}cur.rows.push(state.pages.slice(k,k+2));}}
-      if(layout==='idduplex'){const SLOTS=2*ID_ROWS,packs=[];let cur=null;
-        for(let k=0;k<state.pages.length;k+=2){const pair=state.pages.slice(k,k+2);
-          if(cur&&cur.slots.length%2)cur.slots.push(null);            // a new card starts on a new row
-          for(let c=0;c<copies;c++){if(!cur||cur.slots.length>=SLOTS){cur={slots:[]};packs.push(cur);}cur.slots.push(pair);}}
-        for(const pk of packs){sheets.push({slots:pk.slots.map(p=>p&&p[0]),duplex:1});if(pk.slots.some(p=>p&&p[1]))sheets.push({slots:pk.slots.map(p=>p&&p[1]),duplex:2});}}
+      const sheets=_idSheets(),idLayout=!!sheets;
       _cardCache.clear();
       const total=idLayout?sheets.length:state.pages.length;
       for (let i = 0; i < total; i++) {
@@ -720,6 +712,32 @@ const ScannerApp = (() => {
   // side at the top of the sheet, at the real ID-1 card size (85.6 x 53.98 mm)
   // so a printout matches the card, 17 mm apart, centred, 9.5 mm from the top.
   // More copies repeat the pair in rows below (10 mm apart, up to 4 per sheet).
+  // The ID card sheets for the chosen layout, or null for one scan per page.
+  function _idSheets(){
+      const layout=document.getElementById('pdfLayout')?.value||'one';
+      if(layout!=='id2'&&layout!=='idduplex')return null;
+      // ID cards: each front+back pair is printed "copies" times, 4 rows per sheet.
+      // Double-sided: fronts on one page, backs on the next at the mirrored
+      // place, so printing both sides (flip on long edge) makes real copies.
+      const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),ID_ROWS=4,sheets=[];
+      // Several cards share a sheet while there is room: the next card starts
+      // on the next free row instead of a new page.
+      if(layout==='id2'){let cur=null;for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c++){if(!cur||cur.rows.length>=ID_ROWS){cur={rows:[]};sheets.push(cur);}cur.rows.push(state.pages.slice(k,k+2));}}
+      if(layout==='idduplex'){const SLOTS=2*ID_ROWS,packs=[];let cur=null;
+        for(let k=0;k<state.pages.length;k+=2){const pair=state.pages.slice(k,k+2);
+          if(cur&&cur.slots.length%2)cur.slots.push(null);            // a new card starts on a new row
+          for(let c=0;c<copies;c++){if(!cur||cur.slots.length>=SLOTS){cur={slots:[]};packs.push(cur);}cur.slots.push(pair);}}
+        for(const pk of packs){sheets.push({slots:pk.slots.map(p=>p&&p[0]),duplex:1});if(pk.slots.some(p=>p&&p[1]))sheets.push({slots:pk.slots.map(p=>p&&p[1]),duplex:2});}}
+      return sheets;
+  }
+  // Image export: one image per scan, or one JPG per ID card sheet.
+  function _imageUnits(format){
+    const sheets=_idSheets();
+    if(!sheets)return state.pages.map(pg=>()=>_pageToBlob(pg,format));
+    _cardCache.clear();
+    const pageSize=document.getElementById('pdfPageSize')?.value||'a4',orientation=document.getElementById('pdfOrientation')?.value||'portrait';
+    return sheets.map(sh=>async()=>{const c=await _renderIdSheet(sh,pageSize,orientation);const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.95));if(!b)throw new Error('Page encoding failed');return b;});
+  }
   const _cardCache=new Map();
   async function _idCard(pg,CW,CH){
     let c=await _renderExportPage(pg), ar=c.width/c.height;
@@ -837,22 +855,23 @@ const ScannerApp = (() => {
     if (!state.pages.length) { toast('No pages to export', 'error'); return; }
     const ext = format === 'jpeg' ? 'jpg' : format;
     if (mode === 'share') return _shareImages(format, ext);
-    const zipped = forceZip || state.pages.length > 1;
+    const units = _imageUnits(format), N = units.length;
+    const zipped = forceZip || N > 1;
     const base = await _askFileName(_defaultBaseName(), zipped ? 'zip' : ext);
     if (base === null) return;
-    showProcessing(zipped ? `Packaging ${state.pages.length} ${ext.toUpperCase()} image${state.pages.length > 1 ? 's' : ''}…` : 'Preparing download…');
+    showProcessing(zipped ? `Packaging ${N} ${ext.toUpperCase()} image${N > 1 ? 's' : ''}…` : 'Preparing download…');
     try {
       if (!zipped) {
-        _downloadBlob(await _pageToBlob(state.pages[0], format), `${base}.${ext}`);
+        _downloadBlob(await units[0](), `${base}.${ext}`);
         hideProcessing(); toast('Image downloaded ✓', 'success'); return;
       }
-      const zip = new JSZip(), pad = Math.max(2, String(state.pages.length).length);
-      for (let i = 0; i < state.pages.length; i++) {
-        $('scanBusyText').textContent = `Preparing image ${i + 1} / ${state.pages.length}`;
-        zip.file(`${base}_${String(i + 1).padStart(pad, '0')}.${ext}`, await _pageToBlob(state.pages[i], format));
+      const zip = new JSZip(), pad = Math.max(2, String(N).length);
+      for (let i = 0; i < N; i++) {
+        $('scanBusyText').textContent = `Preparing image ${i + 1} / ${N}`;
+        zip.file(`${base}_${String(i + 1).padStart(pad, '0')}.${ext}`, await units[i]());
       }
       _downloadBlob(await zip.generateAsync({ type: 'blob' }), `${base}.zip`);
-      hideProcessing(); toast(`${state.pages.length} image${state.pages.length > 1 ? 's' : ''} downloaded as ${base}.zip ✓`, 'success');
+      hideProcessing(); toast(`${N} image${N > 1 ? 's' : ''} downloaded as ${base}.zip ✓`, 'success');
     } catch (e) {
       hideProcessing(); console.error('Image export error:', e); toast('Image export failed. Please try again.', 'error');
     }
@@ -867,7 +886,7 @@ const ScannerApp = (() => {
      and Gmail, where the user attaches it: websites cannot attach files there. */
   const _pad = n => Math.max(2, String(n).length);
   async function _shareImages(format, ext) {
-    const n = state.pages.length;
+    const units = _imageUnits(format), n = units.length;
     const base = await _askShareName(_defaultBaseName(), ext);
     if (base === null) return;
     showProcessing(n > 1 ? `Preparing ${n} images…` : 'Preparing image…');
@@ -875,7 +894,7 @@ const ScannerApp = (() => {
       const items = [];
       for (let i = 0; i < n; i++) {
         $('scanBusyText').textContent = n > 1 ? `Preparing image ${i + 1} / ${n}` : 'Preparing image…';
-        items.push({ blob: await _pageToBlob(state.pages[i], format), name: n > 1 ? `${base}_${String(i + 1).padStart(_pad(n), '0')}.${ext}` : `${base}.${ext}` });
+        items.push({ blob: await units[i](), name: n > 1 ? `${base}_${String(i + 1).padStart(_pad(n), '0')}.${ext}` : `${base}.${ext}` });
       }
       hideProcessing(); _shareFiles(items, n > 1 ? 'images' : 'image', base);
     } catch (e) { hideProcessing(); console.error('Image share error:', e); toast('Could not prepare the images. Please try again.', 'error'); }
