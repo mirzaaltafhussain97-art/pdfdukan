@@ -603,6 +603,7 @@ const ScannerApp = (() => {
       document.head.appendChild(st);document.body.appendChild(m);
       // Reuse the existing PDF option controls (same ids the export code reads).
       const opts=document.querySelector('#screen-export .pdf-options');if(opts)m.querySelector('#sdlPdfOpts').appendChild(opts);
+      document.getElementById('pdfLayout')?.addEventListener('change',_syncDl);
       m.addEventListener('click',e=>{
         const f=e.target.closest('[data-fmt]');if(f){_dlFormat=f.dataset.fmt;_syncDl();return;}
         const a=e.target.closest('[data-sdl]');
@@ -618,6 +619,7 @@ const ScannerApp = (() => {
     const m=document.getElementById('scanDlDialog');if(!m)return;const n=state.pages.length;
     m.querySelectorAll('.sdl-fmt').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.fmt===_dlFormat)));
     m.querySelector('#sdlPdfOpts').hidden=_dlFormat!=='pdf';
+    const cr=document.getElementById('pdfCopiesRow');if(cr)cr.hidden=document.getElementById('pdfLayout')?.value!=='id2';
     const note=m.querySelector('#sdlImgNote');note.hidden=_dlFormat!=='image';note.textContent=n>1?`${n} pages → ${n} JPG images in one ZIP file.`:'1 page → one JPG image.';
     m.querySelector('#sdlCount').textContent=`${n} page${n!==1?'s':''}`;
   }
@@ -666,11 +668,14 @@ const ScannerApp = (() => {
         writer={async request(method,data){if(method==='page'){if(index++)doc.addPage();const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),s=Math.min(W/data.width,H/data.height),w=data.width*s,h=data.height*s;doc.addImage(new Uint8Array(data.bytes),data.format||'JPEG',(W-w)/2,(H-h)/2,w,h);}if(method==='finish')return {bytes:doc.output('arraybuffer')};},dispose(){}};
       }
       const idLayout=(document.getElementById('pdfLayout')?.value||'one')==='id2';
-      const total=idLayout?Math.ceil(state.pages.length/2):state.pages.length;
+      // ID cards: each front+back pair is printed "copies" times, 4 rows per sheet.
+      const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),ID_ROWS=4,sheets=[];
+      if(idLayout)for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c+=ID_ROWS)sheets.push({pair:state.pages.slice(k,k+2),rows:Math.min(ID_ROWS,copies-c)});
+      const total=idLayout?sheets.length:state.pages.length;
       for (let i = 0; i < total; i++) {
         $('scanBusyText').textContent=`Creating PDF · page ${i+1} / ${total}`;
         let bytes,width,height,format;
-        if(idLayout){const c=await _renderIdSheet(state.pages.slice(i*2,i*2+2),pageSize,orientation);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality));if(!blob)throw new Error('Page encoding failed');bytes=await blob.arrayBuffer();width=c.width;height=c.height;format='JPEG';}
+        if(idLayout){const c=await _renderIdSheet(sheets[i].pair,pageSize,orientation,sheets[i].rows);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality));if(!blob)throw new Error('Page encoding failed');bytes=await blob.arrayBuffer();width=c.width;height=c.height;format='JPEG';}
         else{
           // Pure black-and-white pages compress far better as PNG than as JPEG (decided in _encodedPage).
           const cur=_encodedPage(state.pages[i],quality);if(i+1<total)_encodedPage(state.pages[i+1],quality); // next page renders while this one is written
@@ -690,32 +695,35 @@ const ScannerApp = (() => {
     }finally{writer?.dispose();}
   }
 
-  // ID card layout: two scans (front + back) on one sheet. A card-shaped scan
-  // is drawn at the standard ID-1 card size (85.6 x 53.98 mm) so a printout
-  // matches the real card; any other shape is fitted into its half of the sheet.
-  async function _renderIdSheet(pages,pageSize,orientation){
+  // ID card layout, as a photocopy shop sets a CNIC: front and back side by
+  // side at the top of the sheet, at the real ID-1 card size (85.6 x 53.98 mm)
+  // so a printout matches the card, 17 mm apart, centred, 9.5 mm from the top.
+  // More copies repeat the pair in rows below (10 mm apart, up to 4 per sheet).
+  async function _renderIdSheet(pages,pageSize,orientation,rows=1){
     const mm={a4:[210,297],letter:[215.9,279.4],a3:[297,420]}[pageSize]||[210,297];
     let [Wm,Hm]=mm; if(orientation==='landscape')[Wm,Hm]=[Hm,Wm];
     const pxmm=300/25.4, W=Math.round(Wm*pxmm), H=Math.round(Hm*pxmm);
     const sheet=document.createElement('canvas'); sheet.width=W; sheet.height=H;
     const g=sheet.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,W,H);
-    const side=W>H, margin=20*pxmm, gap=12*pxmm;
-    const boxW=side?(W-2*margin-gap)/2:W-2*margin, boxH=side?H-2*margin:(H-2*margin-gap)/2;
+    const CW=85.6*pxmm, CH=53.98*pxmm, gap=17*pxmm, top=9.5*pxmm, rowGap=10*pxmm;
     const items=[];
     for(const pg of pages){
-      const c=await _renderExportPage(pg), ar=c.width/c.height;
+      let c=await _renderExportPage(pg), ar=c.width/c.height;
+      // A card photographed upright (phone held portrait) comes out standing;
+      // lay it down so it prints landscape like the real card. Such photos
+      // have the card's top on the right, so turn it a quarter left; the
+      // Left/Right buttons fix a page that was turned the other way.
+      if(ar>=1/1.9&&ar<=1/1.3){const r=document.createElement('canvas');r.width=c.height;r.height=c.width;const rg=r.getContext('2d');rg.translate(0,r.height);rg.rotate(-Math.PI/2);rg.drawImage(c,0,0);c=r;ar=c.width/c.height;}
       let w,h;
-      if(ar>1.45&&ar<1.75){w=85.6*pxmm;h=53.98*pxmm;}            // landscape card
-      else if(ar>1/1.75&&ar<1/1.45){w=53.98*pxmm;h=85.6*pxmm;}   // portrait card
-      else{const f=Math.min(boxW/c.width,boxH/c.height);w=c.width*f;h=c.height*f;}
-      const s=Math.min(1,boxW/w,boxH/h); items.push({c,w:w*s,h:h*s});
+      if(ar>=1.3&&ar<=1.9){w=CW;h=CH;}                        // landscape card: exact card size
+      else{const f=Math.min(CW/c.width,CW/c.height);w=c.width*f;h=c.height*f;}
+      items.push({c,w,h});
     }
-    // Keep the two sides close together near the top, like a photocopy.
-    if(side){
-      const total=items.reduce((a,t)=>a+t.w,0)+gap*(items.length-1); let x=(W-total)/2;
-      items.forEach(t=>{g.drawImage(t.c,x,margin,t.w,t.h);x+=t.w+gap;});
-    }else{
-      let y=margin; items.forEach(t=>{g.drawImage(t.c,(W-t.w)/2,y,t.w,t.h);y+=t.h+gap;});
+    const rowH=Math.max(...items.map(t=>t.h)), total=items.reduce((a,t)=>a+t.w,0)+gap*(items.length-1);
+    g.imageSmoothingQuality='high';
+    for(let r=0;r<rows;r++){
+      const y=top+r*(rowH+rowGap); if(y+rowH>H)break;
+      let x=(W-total)/2; items.forEach(t=>{g.drawImage(t.c,x,y,t.w,t.h);x+=t.w+gap;});
     }
     return sheet;
   }
