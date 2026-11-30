@@ -183,3 +183,65 @@ body.scan-editor-open .cm-fname-backdrop {z-index:10050;}
 .scan-editor .scan-filter-grid .filter-card:focus-visible .scan-filter-icon{outline:2px solid var(--scan-accent-ink);outline-offset:2px;}
 .scan-filter-grid .filter-card.active .scan-filter-icon{border:2px solid var(--scan-accent)!important;background:color-mix(in srgb,var(--scan-accent) 22%,var(--card-3))!important;}
 .scan-filter-grid .filter-card:not(.active):hover .scan-filter-icon{background:color-mix(in srgb,var(--scan-accent) 8%,var(--card-3));}
+/* ── Phone: scanning-app steps (like CamScanner). Dark full screen, the page
+   as large as possible, a step bar at the bottom: crop step = Left, Right,
+   All, Next; filter step = Left, Crop, Add, More, Done, with a strip of
+   filter previews above it. Desktop keeps the panel layout. ── */
+.scan-mbar,.scan-phone-only,.scan-filter-icon img.fc-thumb{display:none;}
+#screen-filter.is-detecting{position:relative;}
+#screen-filter.is-detecting::after{content:'';position:absolute;left:8%;right:8%;top:12%;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--primary,#ff6333),transparent);box-shadow:0 0 16px var(--primary,#ff6333);animation:cmDetect 1.3s ease-in-out infinite alternate;pointer-events:none;}
+@keyframes cmDetect{to{top:86%;}}
+@media(prefers-reduced-motion:reduce){#screen-filter.is-detecting::after{animation:none;top:50%;}}
+@media(max-width:600px){
+ .scan-editor{--scan-bg:#0f0f11;--scan-panel:#1b1b1e;--scan-line:#2b2b30;--scan-text:#f2f2f4;--card-2:#262629;--card-3:#2b2b30;--text-2:#c3c3ca;--text-3:#9d9da6;--scan-selected:rgba(255,99,51,.18);--scan-accent-ink:#ff8a5c;
+  left:0;top:0;transform:none;width:100vw;height:100dvh;border-radius:0;box-shadow:none;grid-template-rows:48px minmax(0,1fr) auto;background:var(--scan-panel);color:var(--scan-text);}
+ .scan-editor-head{border-bottom:0;background:var(--scan-panel);}
+ .scan-editor-head h2{font-size:17px;font-weight:600;color:#fff;}
+ .scan-editor .scan-close{color:#e9e9ee;height:48px;width:48px;}
+ .scan-editor .scan-close:hover{background:transparent;}
+ .scan-editor-body{grid-template-rows:minmax(0,1fr) auto auto;}
+ .scan-workstage{background:var(--scan-bg);padding:10px;}
+ .scan-source-name{display:none;}
+ .scan-preview-status{left:50%;transform:translateX(-50%);bottom:10px;font-size:12px;color:#e6e6ea;background:rgba(0,0,0,.55);padding:4px 10px;border-radius:999px;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;}
+ .scan-editor[data-mode=crop] .scan-crop-options,.scan-editor .scan-crop-options{display:none!important;}
+ /* pages strip only when there is more than one page */
+ .scan-page-rail{background:var(--scan-panel);border-top:0;height:74px;}
+ .scan-page-rail:not(:has(.scan-page-item:nth-child(2))){display:none;}
+ .scan-page-rail .scan-add{display:none;}
+ .scan-page.active{background:transparent!important;}
+ .scan-page.active canvas{box-shadow:0 0 0 2px var(--primary,#ff6333);}
+ /* filter previews */
+ .scan-tools{background:var(--scan-panel);border-top:0;padding:8px 8px 0!important;}
+ .scan-tools>*:not(.scan-filter-grid):not(.scan-filter-more){display:none!important;}
+ .scan-filter-more>details{display:none;}
+ .scan-filter-grid{gap:10px!important;margin:0 -8px!important;padding:2px 10px 6px!important;}
+ .scan-filter-grid .filter-card{flex:0 0 68px!important;gap:6px!important;}
+ .scan-filter-icon{position:relative;overflow:hidden;width:68px!important;height:86px!important;border-radius:8px!important;background:#2a2a2f!important;border:2px solid transparent!important;}
+ .scan-filter-icon img.fc-thumb{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+ .scan-filter-grid .filter-card.active .scan-filter-icon{border-color:var(--primary,#ff6333)!important;background:#2a2a2f!important;}
+ .scan-filter-grid .fc-label,.scan-filter-grid .filter-card:last-child .fc-label{font-size:11.5px!important;color:#d9d9de;}
+ .scan-filter-grid .filter-card.active .fc-label{color:#ff8a5c;font-weight:600;}
+ .scan-filter-note{color:#c3c3ca;}
+ /* More: rotate/flip, sliders, apply to all, original photo */
+ .scan-editor.show-more .scan-tools{max-height:46dvh!important;overflow-y:auto!important;}
+ .scan-editor.show-more .scan-tools>.scan-transform-row{display:inline-flex!important;}
+ .scan-editor.show-more .scan-tools>.scan-apply-all{display:flex!important;color:#e6e6ea;}
+ .scan-editor.show-more .scan-tools>#scanOriginalProxy{display:block!important;width:100%;margin:6px 0 8px;}
+ .scan-editor.show-more .scan-filter-more>details{display:block;}
+ .scan-editor .scan-tools button{background:#26262a;border-color:#34343a;color:#f2f2f4;}
+ /* the step bar */
+ .scan-editor-footer{display:block!important;padding:0!important;border-top:0!important;background:var(--scan-panel);height:auto!important;}
+ .scan-editor-footer>*:not(.scan-mbar){display:none!important;}
+ .scan-mbar{display:block;padding:4px 6px calc(6px + env(safe-area-inset-bottom,0px));}
+ .scan-mbar-row{display:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:center;gap:4px;}
+ .scan-editor[data-mode=crop] .scan-mbar-row[data-for=crop],.scan-editor[data-mode=filter] .scan-mbar-row[data-for=filter]{display:grid;}
+ .scan-editor .scan-mbar-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:#f2f2f4;font-size:12px;font-weight:500;min-height:58px;padding:4px 2px;border-radius:12px;}
+ .scan-editor .scan-mbar-btn:hover{background:rgba(255,255,255,.06);}
+ .scan-mbar-btn svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+ .scan-editor .scan-mbar-main{background:var(--primary-fill,#cc4418);color:#fff;}
+ .scan-editor .scan-mbar-main:hover{background:var(--primary-fill,#cc4418);filter:brightness(1.08);}
+ .scan-editor .scan-mbar-btn[aria-pressed=true]{color:#ff8a5c;}
+ /* while the page edges are being found: just the photo, no filter choices yet */
+ .scan-editor.is-detecting .scan-tools,.scan-editor.is-detecting .scan-page-rail{display:none!important;}
+ .scan-editor.is-detecting .scan-mbar-row[data-for=filter] .scan-mbar-btn{opacity:.35;pointer-events:none;}
+}

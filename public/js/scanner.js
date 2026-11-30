@@ -8,6 +8,11 @@ const ScannerApp = (() => {
   const thumbnailJobs=new Map();
   let thumbnailTask=null;
   const MAX_IMAGE_PX=16_000_000;
+  /* Phones work like a scanning app: every new photo opens on the crop step
+     (the found page edges with their handles, Left / Right / All / Next),
+     then the filter step with a strip of filter previews. */
+  const isPhone=()=>!!(window.matchMedia&&matchMedia('(max-width:600px)').matches);
+  const review=new Set();let batchFirst=null;
   const filterIcons = {
     original:'▤', enhance:'<svg viewBox="0 0 40 40" fill="none"><path d="M5 32 18 7q2-3 4 0l13 25q1 3-3 3H8q-4 0-3-3" fill="currentColor"/><path d="m27 8 9 18q2 3 0 6h-5L22 14" fill="currentColor" opacity=".4"/></svg>',
     magicpro:'<span style="font-style:italic;font-weight:800">A<span style="font-size:24px">✦</span></span>',lighten:'<span style="color:#ffb800">☀</span>',
@@ -27,7 +32,7 @@ const ScannerApp = (() => {
     window.ScanRenderer?.warmup().catch(error=>console.warn('Filter worker warmup:',error));
   }
   function _openEditor(){
-    if($('scanEditor').hidden){focusBeforeEditor=document.activeElement;$('scanEditor').hidden=false;$('scanBackdrop').hidden=false;_lockPage(true);$('scanClose').focus();}
+    if($('scanEditor').hidden){focusBeforeEditor=document.activeElement;$('scanEditor').hidden=false;$('scanBackdrop').hidden=false;_lockPage(true);$('scanClose').focus({focusVisible:false});}
   }
   function _closeEditor(){
     if(busy){toast('Please wait for the current page to finish.','warning');return;}
@@ -47,7 +52,8 @@ const ScannerApp = (() => {
     $('scanConfirm').textContent=name==='crop'?'Apply':name==='export'?'Back to Editor':'Confirm';
     $('scanCancelCrop').hidden=name!=='crop';$('scanOriginalImages').hidden=name==='crop'||name==='export';
     $('scanPreviewStatus').hidden=name!=='filter';$('scanZoom').hidden=name!=='filter';
-    $('scanEditorTitle').textContent=name==='export'?'Export Documents':name==='crop'?'Adjust Crop':'Import Images';
+    $('scanEditorTitle').textContent=name==='export'?'Export Documents':name==='crop'?(isPhone()?'Crop':'Adjust Crop'):(isPhone()?'Filters':'Import Images');
+    $('scanEditor').classList.remove('show-more');if(name!=='filter'){$('scanEditor').classList.remove('is-detecting');$('screen-filter').classList.remove('is-detecting');}
     if(name==='crop')requestAnimationFrame(_fitCrop);
   }
   function _bindUploadZone(){
@@ -126,6 +132,7 @@ const ScannerApp = (() => {
   async function _importImage(img,settings,sourceName='',metadata={}){
     const corners=_fullCorners(img);
     state.pages.push({id:Date.now()+Math.random(),sourceName,sourceImg:img,croppedImg:img,cropCorners:copy(corners),previousCorners:copy(corners),needsCropReview:false,autoStatus:'pending',editVersion:0,filter:state.applyToAll?state.currentFilter:settings.filter,adjustments:{...(state.applyToAll?state.adjustments:settings.adjustments)},...metadata});
+    if(isPhone()&&!metadata.pdfSource){if(!review.size)batchFirst=state.pages.at(-1);review.add(state.pages.at(-1));}
     _renderPages();
     if(state.editingIndex<0)_editPage(state.pages.length-1);
     // Start finding edges while the remaining files are still being read.
@@ -141,10 +148,10 @@ const ScannerApp = (() => {
   }
   function _invalidateAuto(page){page.editVersion=(page.editVersion||0)+1;page.autoStatus='manual';_updateAutoStatus();}
   function _queueAutoCrops(){
-    if(autoTask||state.screen==='crop')return;
+    if(autoTask||(state.screen==='crop'&&!isPhone()))return;
     autoTask=(async()=>{
       while(true){
-        if(state.screen==='crop')break;
+        if(state.screen==='crop'&&!isPhone())break;
         const selected=state.pages[state.editingIndex];
         const page=selected?.autoStatus==='pending'?selected:state.pages.find(p=>p.autoStatus==='pending');
         if(!page)break;
@@ -171,11 +178,24 @@ const ScannerApp = (() => {
           if(!state.pages.includes(page)||page.editVersion!==version)continue;
           page.autoStatus='ready';page.needsCropReview=true;
         }
-        if(state.pages[state.editingIndex]===page&&state.screen==='filter'&&!$('scanEditor').hidden)await _editPage(state.editingIndex);
+        if(state.pages[state.editingIndex]===page&&state.screen==='filter'&&!$('scanEditor').hidden){if(review.has(page))_reviewCrop(page);else await _editPage(state.editingIndex);}
         else _renderPages();
         _updateAutoStatus();
       }
-    })().finally(()=>{autoTask=null;_updateAutoStatus();if(state.screen!=='crop'&&state.pages.some(p=>p.autoStatus==='pending'))_queueAutoCrops();});
+    })().finally(()=>{autoTask=null;_updateAutoStatus();if((state.screen!=='crop'||isPhone())&&state.pages.some(p=>p.autoStatus==='pending'))_queueAutoCrops();});
+  }
+  function _reviewCrop(page){
+    const i=state.pages.indexOf(page);review.delete(page);if(i<0||busy||$('scanEditor').hidden)return;
+    _saveCurrent();state.editingIndex=i;state.currentFilter=page.filter;state.adjustments={...page.adjustments};state._currentCropped=page.croppedImg;
+    $('scanSourceName').textContent=page.sourceName||`Page ${i+1}`;
+    cropEditor.img=page.sourceImg;cropEditor.rotation=0;cropEditor.pendingTransform=null;cropEditor.corners=copy(page.cropCorners);cropEditor.legacyCorners=copy(page.previousCorners||page.cropCorners);cropEditor.detectionNeedsReview=page.needsCropReview;
+    _syncControls();_renderPages();_enterCrop();
+  }
+  // after Next: the next new photo's crop step, else the filters
+  function _nextReview(){
+    const next=state.pages.find(p=>review.has(p));if(!next)return false;
+    if(next.autoStatus==='ready'||next.autoStatus==='manual')_reviewCrop(next);else _editPage(state.pages.indexOf(next));
+    return true;
   }
   function _fullCorners(img){const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;return{tl:{x:0,y:0},tr:{x:w,y:0},br:{x:w,y:h},bl:{x:0,y:h}};}
   function _saveCurrent(){
@@ -239,6 +259,8 @@ const ScannerApp = (() => {
     $('previewCanvas').setAttribute('aria-busy','true');
     const page=state.pages[state.editingIndex];
     const findingEdges=page&&(page.autoStatus==='pending'||page.autoStatus==='processing');
+    const detecting=!!(findingEdges&&review.has(page)&&isPhone());$('screen-filter').classList.toggle('is-detecting',detecting);$('scanEditor').classList.toggle('is-detecting',detecting);
+    if(detecting){_paintImmediate(page.sourceImg);$('scanEditorTitle').textContent='Crop';$('scanPreviewStatus').textContent='Finding the page edges…';$('previewCanvas').setAttribute('aria-busy','false');return;}
     $('scanPreviewStatus').textContent=findingEdges?'Updating filter · finding document edges…':'Processing preview…';
     try{const rendered=window.ScanRenderer?await ScanRenderer.preview(img,state.currentFilter,{...state.adjustments},current):await _renderFiltered(img,state.currentFilter,{...state.adjustments},current);if(!rendered||!current())return;
       const target=$('previewCanvas'),scale=Math.min(1800/rendered.width,1800/rendered.height,1);target.width=Math.max(1,Math.round(rendered.width*scale));target.height=Math.max(1,Math.round(rendered.height*scale));target.getContext('2d').drawImage(rendered,0,0,target.width,target.height);_applyZoom();
@@ -253,8 +275,27 @@ const ScannerApp = (() => {
         if(active&&!active.hwNoticeShown){active.hwNoticeShown=true;toast(note,'info',7000);}
       }
       $('previewCanvas').setAttribute('aria-busy','false');shownPage=active;
-      _prefetchNeighbours(rev);
+      _prefetchNeighbours(rev);_filterThumbs(active);
     }catch(error){if(current()){$('scanPreviewStatus').textContent='Preview failed. Please try another filter.';$('previewCanvas').setAttribute('aria-busy','false');}console.error(error);}
+  }
+  /* Phone filter strip: each filter as a small picture of this page. */
+  let thumbsTask=null;
+  function _filterThumbs(page){
+    if(!isPhone()||!page||!window.ScanRenderer||thumbsTask)return;
+    const src=page.croppedImg;
+    const show=()=>{const t=page._ft;if(!t||t.source!==page.croppedImg)return;for(const card of $('filterStrip').children){const url=t.urls[card.dataset.filter];if(!url)continue;const icon=card.querySelector('.scan-filter-icon');let im=icon.querySelector('img.fc-thumb');if(!im){im=document.createElement('img');im.className='fc-thumb';im.alt='';icon.append(im);}if(im.src!==url)im.src=url;}};
+    if(page._ft?.source===src){show();if(Object.keys(page._ft.urls).length>=$('filterStrip').children.length)return;}
+    else page._ft={source:src,urls:{}};
+    const w=src.naturalWidth||src.width,h=src.naturalHeight||src.height,s=Math.min(160/w,200/h,1),small=document.createElement('canvas');
+    small.width=Math.max(1,Math.round(w*s));small.height=Math.max(1,Math.round(h*s));small.getContext('2d').drawImage(src,0,0,small.width,small.height);
+    thumbsTask=(async()=>{
+      for(const card of [...$('filterStrip').children]){
+        const id=card.dataset.filter;if(page._ft.urls[id])continue;
+        if(page.croppedImg!==src||state.pages[state.editingIndex]!==page||state.screen!=='filter')break;
+        await new Promise(r=>setTimeout(r,30));
+        try{const c=await ScanRenderer.render(small,id,{});if(c&&page._ft.source===src){page._ft.urls[id]=c.toDataURL('image/jpeg',.82);show();}}catch(e){break;}
+      }
+    })().finally(()=>{thumbsTask=null;});
   }
   function _paintImmediate(image,sizeFrom=image){
     const target=$('previewCanvas'),w=sizeFrom.naturalWidth||sizeFrom.width,h=sizeFrom.naturalHeight||sizeFrom.height,s=Math.min(1400/w,1400/h,1);
@@ -428,11 +469,11 @@ const ScannerApp = (() => {
     if(zoom===1){canvas.style.width='';canvas.style.height='';canvas.style.maxWidth='100%';canvas.style.maxHeight='100%';return;}
     const fit=Math.min((stage.clientWidth-32)/canvas.width,(stage.clientHeight-32)/canvas.height,1);canvas.style.width=Math.round(canvas.width*fit*zoom)+'px';canvas.style.height=Math.round(canvas.height*fit*zoom)+'px';canvas.style.maxWidth='none';canvas.style.maxHeight='none';
   }
-  function _enterCrop(){if(busy||!state.pages.length)return;_saveCurrent();showScreen('crop');_showDetectionBadge(cropEditor.detectionNeedsReview?.25:.8);}
+  function _enterCrop(){if(busy||!state.pages.length)return;_saveCurrent();showScreen('crop');{const b=$('scanMobileBar')?.querySelector('[data-for=crop] [data-act=all] span');if(b)b.textContent='All';}_showDetectionBadge(cropEditor.detectionNeedsReview?.25:.8);}
   function _cancelCrop(){const p=state.pages[state.editingIndex];if(!p)return;cropEditor.img=p.sourceImg;cropEditor.rotation=0;cropEditor.corners=copy(p.cropCorners);cropEditor.legacyCorners=copy(p.previousCorners||p.cropCorners);state._currentCropped=p.croppedImg;showScreen('filter');_paintImmediate(p.croppedImg);_reprocess();_updateAutoStatus();_queueAutoCrops();}
   async function _commitCrop(){
     if(busy)return;showProcessing('Applying crop…');
-    _invalidateAuto(state.pages[state.editingIndex]);
+    _invalidateAuto(state.pages[state.editingIndex]);let chain=false;
     try{
       let result,image;
       if(window.ScanProcessor?.available){result=await ScanProcessor.warp(cropEditor._getRotatedImg(),copy(cropEditor.corners),{preview:true});image=await _imageFromBlob(result.blob);}
@@ -440,9 +481,13 @@ const ScannerApp = (() => {
       const p=state.pages[state.editingIndex];p.previewOnly=!!result?.previewOnly;p.dewarped=!!result?.dewarped;
       p.sourceImg=cropEditor._getRotatedImg();p.cropCorners=copy(cropEditor.corners);p.previousCorners=copy(cropEditor.legacyCorners||cropEditor.corners);p.croppedImg=image;p.needsCropReview=false;p.autoProfile=false;
       if(cropEditor.pendingTransform){(p.sourceOperations||=[]).push(cropEditor.pendingTransform);cropEditor.pendingTransform=null;}
-      cropEditor.img=p.sourceImg;cropEditor.rotation=0;state._currentCropped=image;zoom=1;showScreen('filter');_renderPages();_reprocess();
+      cropEditor.img=p.sourceImg;cropEditor.rotation=0;state._currentCropped=image;zoom=1;review.delete(p);showScreen('filter');_renderPages();
+      chain=isPhone()&&state.pages.some(q=>review.has(q));
+      // all new photos cropped: show the document from its first new page
+      if(!chain&&isPhone()&&batchFirst&&batchFirst!==p&&state.pages.includes(batchFirst)){const first=state.pages.indexOf(batchFirst);batchFirst=null;setTimeout(()=>_editPage(first),0);}
+      else{if(!chain)batchFirst=null;if(!chain)_reprocess();}
     }catch(error){console.error(error);if(cropEditor.pendingTransform){cropEditor.pendingTransform=null;const p=state.pages[state.editingIndex];cropEditor.img=p.sourceImg;cropEditor.rotation=0;cropEditor.corners=copy(p.cropCorners);cropEditor.legacyCorners=copy(p.previousCorners||p.cropCorners);}toast('Could not apply crop. Adjust the corners and try again.','error');}
-    finally{hideProcessing();_queueAutoCrops();}
+    finally{hideProcessing();if(chain&&!_nextReview())_reprocess();_queueAutoCrops();}
   }
   async function _transform(kind){
     if(busy||!state.pages.length)return;
@@ -464,6 +509,19 @@ const ScannerApp = (() => {
     $('btnResetCrop').onclick=async()=>{if(busy)return;_invalidateAuto(state.pages[state.editingIndex]);showProcessing('Detecting document edges…');try{if(window.ScanProcessor?.available){const source=cropEditor._getRotatedImg(),result=await ScanProcessor.detect(source,{crop:false});cropEditor.img=source;cropEditor.rotation=0;cropEditor.corners=copy(result.corners);cropEditor.legacyCorners=copy(result.previousCorners||result.corners);cropEditor.detectionNeedsReview=result.needsReview;}else await cropEditor.resetCorners();_fitCrop();}catch(error){toast('Detection failed. Please adjust corners manually.','error');}finally{hideProcessing();}};
     $('btnFitCrop').onclick=()=>{cropEditor.fitFull();_fitCrop();};$('btnPreviousDetection').onclick=()=>{cropEditor.useOriginalDetection();_fitCrop();};
     for(const kind of ['left','right','horizontal','vertical'])$('scanTransform-'+kind).onclick=()=>_transform(kind);
+    // phone step bar (crop: Left Right All Next; filters: Left Crop Add More Done)
+    const isFull=q=>{const img=cropEditor._getRotatedImg(),w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,f={tl:[0,0],tr:[w,0],br:[w,h],bl:[0,h]};return Object.keys(f).every(k=>Math.hypot(q[k].x-f[k][0],q[k].y-f[k][1])<3);};
+    const syncAll=()=>{const b=$('scanMobileBar')?.querySelector('[data-for=crop] [data-act=all] span');if(b&&cropEditor.corners)b.textContent=isFull(cropEditor.corners)?'Auto':'All';};
+    $('scanMobileBar')?.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||busy)return;const act=b.dataset.act;
+      if(act==='left'||act==='right'){_transform(act);return;}
+      if(act==='all'){if(isFull(cropEditor.corners)){const p=state.pages[state.editingIndex];cropEditor.corners=copy(p&&!isFull(p.cropCorners)?p.cropCorners:(cropEditor.legacyCorners||cropEditor.corners));}else cropEditor.fitFull();_fitCrop();syncAll();return;}
+      if(act==='next'){_commitCrop();return;}
+      if(act==='crop'){_enterCrop();syncAll();return;}
+      if(act==='add'){$('scanAddImages').click();return;}
+      if(act==='more'){$('scanEditor').classList.toggle('show-more');const d=$('scanEditor').querySelector('.scan-filter-more details');if(d)d.open=$('scanEditor').classList.contains('show-more');b.setAttribute('aria-pressed',String($('scanEditor').classList.contains('show-more')));return;}
+      if(act==='done'){$('scanConfirm').click();}});
+    $('scanOriginalProxy')?.addEventListener('click',()=>$('scanOriginalImages').click());
+    $('cropCanvas').addEventListener('pointerup',()=>setTimeout(syncAll,0));
     $('scanDeletePage').onclick=()=>{const p=state.pages[state.editingIndex];if(p)_removePage(p.id);};
     $('applyToAll').onchange=e=>{state.applyToAll=e.target.checked;if(state.applyToAll)_applySettings();};
     for(const key of ['brightness','contrast','sharpness','saturation'])$('sl_'+key).oninput=e=>{if(busy)return;state.adjustments[key]=Number(e.target.value);$('sv_'+key).textContent=e.target.value;_applySettings();_reprocess();};

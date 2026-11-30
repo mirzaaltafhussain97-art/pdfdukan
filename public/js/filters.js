@@ -642,10 +642,30 @@ function _paperField(data, w, h) {
   const pr = med(0), pg = med(1), pb = 1 - pr - pg, pmax = Math.max(pr, pg, pb), pmin = Math.min(pr, pg, pb), paperSat = (pmax - pmin) / Math.max(1e-6, pmax);
 
   // 1) coloured areas: chroma far from the paper's
-  const mask = new Float32Array(n); let tinted = 0, tinted2 = 0;
-  for (let p = 0; p < n; p++) { const s = Math.max(1, close[0][p] + close[1][p] + close[2][p]), d = Math.hypot(close[0][p] / s - pr, close[1][p] / s - pg);
+  const mask = new Float32Array(n), D = new Float32Array(n); let tinted = 0, tinted2 = 0;
+  for (let p = 0; p < n; p++) { const s = Math.max(1, close[0][p] + close[1][p] + close[2][p]), d = D[p] = Math.hypot(close[0][p] / s - pr, close[1][p] / s - pg);
     if (d > 0.018) tinted++; if (d > 0.009) tinted2++;
     if (d > 0.045) mask[p] = Math.min(1, (d - 0.045) / 0.035); }
+  // A large printed colour area (a book cover's blue, a certificate's tinted
+  // ground): one big cool-toned region with a sharp border against the white
+  // paper. A light cast is warm, or fades slowly, so it does not qualify.
+  let colourBlock = false;
+  if (tinted > n * 0.15) {
+    const lab = new Uint8Array(n), q = new Int32Array(n), pb = 1 - pr - pg; let best = 0, bAb = 0, bRim = 0, bDb = 0, bDr = 0;
+    for (let p0 = 0; p0 < n; p0++) { if (lab[p0] || D[p0] <= 0.018) continue;
+      let h = 0, t = 0, rim = 0, ab = 0, sdb = 0, sdr = 0; q[t++] = p0; lab[p0] = 1;
+      while (h < t) { const p = q[h++], x = p % sw, y = (p - x) / sw; let edge = false;
+        const ss = Math.max(1, close[0][p] + close[1][p] + close[2][p]); sdr += close[0][p] / ss - pr; sdb += close[2][p] / ss - pb;
+        if (x > 0) { if (D[p - 1] > 0.018) { if (!lab[p - 1]) { lab[p - 1] = 1; q[t++] = p - 1; } } else edge = true; }
+        if (x < sw - 1) { if (D[p + 1] > 0.018) { if (!lab[p + 1]) { lab[p + 1] = 1; q[t++] = p + 1; } } else edge = true; }
+        if (y > 0) { if (D[p - sw] > 0.018) { if (!lab[p - sw]) { lab[p - sw] = 1; q[t++] = p - sw; } } else edge = true; }
+        if (y < sh - 1) { if (D[p + sw] > 0.018) { if (!lab[p + sw]) { lab[p + sw] = 1; q[t++] = p + sw; } } else edge = true; }
+        if (edge) { rim++; let a = false;
+          for (let k = 1; k <= 3 && !a; k++) a = (x - k >= 0 && D[p - k] < 0.009) || (x + k < sw && D[p + k] < 0.009) || (y - k >= 0 && D[p - k * sw] < 0.009) || (y + k < sh && D[p + k * sw] < 0.009);
+          if (a) ab++; } }
+      if (t > best) { best = t; bAb = ab; bRim = rim; bDb = sdb / t; bDr = sdr / t; } }
+    colourBlock = best >= n * 0.15 && bRim > 0 && bAb >= bRim * 0.3 && bDb >= 0.025 && bDr <= -0.015;
+  }
   // 2) printed dark blocks: a strong step within 2 px (a shadow's edge is a ramp).
   //    Seed the dark side, then grow through pixels about as dark as the seed.
   const dark = new Uint8Array(n), limit = new Float32Array(n), queue = new Int32Array(n); let qh = 0, qt = 0;
@@ -699,7 +719,7 @@ function _paperField(data, w, h) {
   const onAxis = (pr >= pg - 0.004 && pg >= pb - 0.004) || (pb >= pg - 0.004 && pg >= pr - 0.004);
   const st = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const keepHue = onAxis ? st(0.26, 0.38, paperSat) : st(0.06, 0.14, paperSat);
-  return { sw, sh, maps, mask: soft, panel, level, covered, tinted: tinted / n, tinted2: tinted2 / n, keepHue, paper: [pr * 3, pg * 3, pb * 3] };
+  return { sw, sh, maps, mask: soft, panel, level, covered, tinted: tinted / n, tinted2: tinted2 / n, keepHue, paper: [pr * 3, pg * 3, pb * 3], colourBlock };
 }
 
 /* MAGIC PRO — flat white paper, dark crisp ink, colours kept.
@@ -776,7 +796,9 @@ function _applyMagicPro(data,w,h){
   // A card's security print leaves fine faint texture all over it; a printed
   // page under warm light is tinted too, but its paper is smooth.
   const ar=Math.max(w,h)/Math.max(1,Math.min(w,h)),idCard=field&&ar>1.45&&ar<1.75&&field.tinted2>0.2&&_faintShare(data,w,h,field)>0.055;
-  if(!field||idCard||field.covered>0.55||field.tinted>0.25){_applyMagicProLegacy(data,w,h);return;}
+  // A book cover or certificate printed in a broad colour keeps it, as a
+  // colour scan (the paper-flattening below would turn that colour white).
+  if(!field||idCard||field.covered>0.55||field.tinted>0.25||field.colourBlock){_applyMagicProLegacy(data,w,h);return;}
   _applyPaperTone(data,w,h,field,'magic');
 }
 /* Share of the open paper that is faintly marked (6-30 % darker than the
