@@ -672,13 +672,20 @@ const ScannerApp = (() => {
       // Double-sided: fronts on one page, backs on the next at the mirrored
       // place, so printing both sides (flip on long edge) makes real copies.
       const copies=Math.max(1,Math.min(8,+(document.getElementById('pdfCopies')?.value||1))),ID_ROWS=4,sheets=[];
-      if(layout==='id2')for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c+=ID_ROWS)sheets.push({pair:state.pages.slice(k,k+2),rows:Math.min(ID_ROWS,copies-c)});
-      if(layout==='idduplex')for(let k=0;k<state.pages.length;k+=2){const pair=state.pages.slice(k,k+2);pair.forEach((pg,side)=>sheets.push({pair:[pg],rows:copies,duplex:side+1}));}
+      // Several cards share a sheet while there is room: the next card starts
+      // on the next free row instead of a new page.
+      if(layout==='id2'){let cur=null;for(let k=0;k<state.pages.length;k+=2)for(let c=0;c<copies;c++){if(!cur||cur.rows.length>=ID_ROWS){cur={rows:[]};sheets.push(cur);}cur.rows.push(state.pages.slice(k,k+2));}}
+      if(layout==='idduplex'){const SLOTS=2*ID_ROWS,packs=[];let cur=null;
+        for(let k=0;k<state.pages.length;k+=2){const pair=state.pages.slice(k,k+2);
+          if(cur&&cur.slots.length%2)cur.slots.push(null);            // a new card starts on a new row
+          for(let c=0;c<copies;c++){if(!cur||cur.slots.length>=SLOTS){cur={slots:[]};packs.push(cur);}cur.slots.push(pair);}}
+        for(const pk of packs){sheets.push({slots:pk.slots.map(p=>p&&p[0]),duplex:1});if(pk.slots.some(p=>p&&p[1]))sheets.push({slots:pk.slots.map(p=>p&&p[1]),duplex:2});}}
+      _cardCache.clear();
       const total=idLayout?sheets.length:state.pages.length;
       for (let i = 0; i < total; i++) {
         $('scanBusyText').textContent=`Creating PDF · page ${i+1} / ${total}`;
         let bytes,width,height,format;
-        if(idLayout){const c=await _renderIdSheet(sheets[i].pair,pageSize,orientation,sheets[i].rows,sheets[i].duplex);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality));if(!blob)throw new Error('Page encoding failed');bytes=await blob.arrayBuffer();width=c.width;height=c.height;format='JPEG';}
+        if(idLayout){const c=await _renderIdSheet(sheets[i],pageSize,orientation);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',quality));if(!blob)throw new Error('Page encoding failed');bytes=await blob.arrayBuffer();width=c.width;height=c.height;format='JPEG';}
         else{
           // Pure black-and-white pages compress far better as PNG than as JPEG (decided in _encodedPage).
           const cur=_encodedPage(state.pages[i],quality);if(i+1<total)_encodedPage(state.pages[i+1],quality); // next page renders while this one is written
@@ -702,42 +709,41 @@ const ScannerApp = (() => {
   // side at the top of the sheet, at the real ID-1 card size (85.6 x 53.98 mm)
   // so a printout matches the card, 17 mm apart, centred, 9.5 mm from the top.
   // More copies repeat the pair in rows below (10 mm apart, up to 4 per sheet).
-  async function _renderIdSheet(pages,pageSize,orientation,rows=1,duplex=0){
+  const _cardCache=new Map();
+  async function _idCard(pg,CW,CH){
+    let c=await _renderExportPage(pg), ar=c.width/c.height;
+    // A card photographed upright (phone held portrait) comes out standing;
+    // lay it down so it prints landscape like the real card. Such photos
+    // have the card's top on the right, so turn it a quarter left; the
+    // Left/Right buttons fix a page that was turned the other way.
+    if(ar>=1/1.9&&ar<=1/1.3){const r=document.createElement('canvas');r.width=c.height;r.height=c.width;const rg=r.getContext('2d');rg.translate(0,r.height);rg.rotate(-Math.PI/2);rg.drawImage(c,0,0);c=r;ar=c.width/c.height;}
+    let w,h;
+    if(ar>=1.3&&ar<=1.9){w=CW;h=CH;}                        // landscape card: exact card size
+    else{const f=Math.min(CW/c.width,CH/c.height);w=c.width*f;h=c.height*f;}
+    return {c,w,h};
+  }
+  // sheet = {rows:[[front,back],...]} (front & back side by side, one row per
+  // copy) or {slots:[page|null,...], duplex:1|2} (two-column grid; the back
+  // page, duplex 2, puts each card at the mirror place of its front).
+  async function _renderIdSheet(spec,pageSize,orientation){
     const mm={a4:[210,297],letter:[215.9,279.4],a3:[297,420]}[pageSize]||[210,297];
     let [Wm,Hm]=mm; if(orientation==='landscape')[Wm,Hm]=[Hm,Wm];
     const pxmm=300/25.4, W=Math.round(Wm*pxmm), H=Math.round(Hm*pxmm);
     const sheet=document.createElement('canvas'); sheet.width=W; sheet.height=H;
-    const g=sheet.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,W,H);
-    const CW=85.6*pxmm, CH=53.98*pxmm, gap=17*pxmm, top=9.5*pxmm, rowGap=10*pxmm;
-    const items=[];
-    for(const pg of pages){
-      let c=await _renderExportPage(pg), ar=c.width/c.height;
-      // A card photographed upright (phone held portrait) comes out standing;
-      // lay it down so it prints landscape like the real card. Such photos
-      // have the card's top on the right, so turn it a quarter left; the
-      // Left/Right buttons fix a page that was turned the other way.
-      if(ar>=1/1.9&&ar<=1/1.3){const r=document.createElement('canvas');r.width=c.height;r.height=c.width;const rg=r.getContext('2d');rg.translate(0,r.height);rg.rotate(-Math.PI/2);rg.drawImage(c,0,0);c=r;ar=c.width/c.height;}
-      let w,h;
-      if(ar>=1.3&&ar<=1.9){w=CW;h=CH;}                        // landscape card: exact card size
-      else{const f=Math.min(CW/c.width,CW/c.height);w=c.width*f;h=c.height*f;}
-      items.push({c,w,h});
-    }
-    g.imageSmoothingQuality='high';
-    if(duplex){
-      // Same two-column grid as the one-page layout; copy n fills row by row.
-      // The back page uses the mirror image of each place (x -> W - x - w).
-      const t=items[0], left=(W-(2*CW+gap))/2;
-      for(let n=0;n<rows;n++){
-        const col=n%2,row=Math.floor(n/2),y=top+row*(CH+rowGap); if(y+t.h>H)break;
-        let x=left+col*(CW+gap)+(CW-t.w)/2; if(duplex===2)x=W-x-t.w;
-        g.drawImage(t.c,x,y+(CH-t.h)/2,t.w,t.h);
-      }
-      return sheet;
-    }
-    const rowH=Math.max(...items.map(t=>t.h)), total=items.reduce((a,t)=>a+t.w,0)+gap*(items.length-1);
-    for(let r=0;r<rows;r++){
-      const y=top+r*(rowH+rowGap); if(y+rowH>H)break;
-      let x=(W-total)/2; items.forEach(t=>{g.drawImage(t.c,x,y,t.w,t.h);x+=t.w+gap;});
+    const g=sheet.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,W,H); g.imageSmoothingQuality='high';
+    const CW=85.6*pxmm, CH=53.98*pxmm, gap=17*pxmm, top=9.5*pxmm, rowGap=10*pxmm, left=(W-(2*CW+gap))/2;
+    const card=async pg=>{const key=pg;if(!_cardCache.has(key))_cardCache.set(key,_idCard(pg,CW,CH));return _cardCache.get(key);};
+    const put=(t,x,y)=>g.drawImage(t.c,x+(CW-t.w)/2,y+(CH-t.h)/2,t.w,t.h);
+    if(spec.slots){
+      for(let n=0;n<spec.slots.length;n++){const pg=spec.slots[n];if(!pg)continue;
+        const col=n%2,row=Math.floor(n/2),y=top+row*(CH+rowGap); if(y+CH>H)break;
+        let x=left+col*(CW+gap); if(spec.duplex===2)x=W-x-CW;
+        put(await card(pg),x,y);}
+    }else{
+      for(let r=0;r<spec.rows.length;r++){const y=top+r*(CH+rowGap); if(y+CH>H)break;
+        const pair=spec.rows[r];
+        if(pair.length===1)put(await card(pair[0]),(W-CW)/2,y);
+        else{put(await card(pair[0]),left,y);put(await card(pair[1]),left+CW+gap,y);}}
     }
     return sheet;
   }
