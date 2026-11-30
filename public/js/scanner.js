@@ -142,7 +142,7 @@ const ScannerApp = (() => {
   }
   function _updateAutoStatus(){
     const pending=state.pages.filter(p=>p.autoStatus==='pending'||p.autoStatus==='processing').length;
-    if(!importing)$('scanImportStatus').textContent=pending?`Auto-crop ${state.pages.length-pending} / ${state.pages.length}`:'';
+    if(!importing)$('scanImportStatus').textContent=pending?`AI auto-crop ${state.pages.length-pending} / ${state.pages.length}`:'';
     $('scanAddImages').disabled=busy||importing;
     if(state.screen!=='crop')$('scanConfirm').disabled=busy||importing||pending>0;
   }
@@ -260,7 +260,7 @@ const ScannerApp = (() => {
     const page=state.pages[state.editingIndex];
     const findingEdges=page&&(page.autoStatus==='pending'||page.autoStatus==='processing');
     const detecting=!!(findingEdges&&review.has(page)&&isPhone());$('screen-filter').classList.toggle('is-detecting',detecting);$('scanEditor').classList.toggle('is-detecting',detecting);
-    if(detecting){_paintImmediate(page.sourceImg);$('scanEditorTitle').textContent='Crop';$('scanPreviewStatus').textContent='Finding the page edges…';$('previewCanvas').setAttribute('aria-busy','false');return;}
+    if(detecting){_paintImmediate(page.sourceImg);$('scanEditorTitle').textContent='Crop';$('scanPreviewStatus').textContent='AI is finding the page edges…';$('previewCanvas').setAttribute('aria-busy','false');return;}
     $('scanPreviewStatus').textContent=findingEdges?'Updating filter · finding document edges…':'Processing preview…';
     try{const rendered=window.ScanRenderer?await ScanRenderer.preview(img,state.currentFilter,{...state.adjustments},current):await _renderFiltered(img,state.currentFilter,{...state.adjustments},current);if(!rendered||!current())return;
       const target=$('previewCanvas'),scale=Math.min(1800/rendered.width,1800/rendered.height,1);target.width=Math.max(1,Math.round(rendered.width*scale));target.height=Math.max(1,Math.round(rendered.height*scale));target.getContext('2d').drawImage(rendered,0,0,target.width,target.height);_applyZoom();
@@ -506,12 +506,12 @@ const ScannerApp = (() => {
     $('scanCropToggle').onclick=()=>state.screen==='crop'?_cancelCrop():_enterCrop();$('scanCancelCrop').onclick=_cancelCrop;
     $('scanConfirm').onclick=()=>{if(busy)return;if(state.screen==='crop')_commitCrop();else if(state.screen==='export')_editPage(state.editingIndex);else{_saveCurrent();_openDownloadDialog();}};
     $('scanOriginalImages').onclick=()=>{if(busy)return;for(const p of state.applyToAll?state.pages:[state.pages[state.editingIndex]]){_invalidateAuto(p);p.croppedImg=p.sourceImg;p.cropCorners=_fullCorners(p.sourceImg);p.filter='original';p.adjustments={brightness:0,contrast:0,sharpness:0,saturation:0};p.needsCropReview=false;}state.currentFilter='original';state.adjustments={brightness:0,contrast:0,sharpness:0,saturation:0};_editPage(state.editingIndex);};
-    $('btnResetCrop').onclick=async()=>{if(busy)return;_invalidateAuto(state.pages[state.editingIndex]);showProcessing('Detecting document edges…');try{if(window.ScanProcessor?.available){const source=cropEditor._getRotatedImg(),result=await ScanProcessor.detect(source,{crop:false});cropEditor.img=source;cropEditor.rotation=0;cropEditor.corners=copy(result.corners);cropEditor.legacyCorners=copy(result.previousCorners||result.corners);cropEditor.detectionNeedsReview=result.needsReview;}else await cropEditor.resetCorners();_fitCrop();}catch(error){toast('Detection failed. Please adjust corners manually.','error');}finally{hideProcessing();}};
+    $('btnResetCrop').onclick=async()=>{if(busy)return;_invalidateAuto(state.pages[state.editingIndex]);showProcessing('AI is finding the page edges…');try{if(window.ScanProcessor?.available){const source=cropEditor._getRotatedImg(),result=await ScanProcessor.detect(source,{crop:false});cropEditor.img=source;cropEditor.rotation=0;cropEditor.corners=copy(result.corners);cropEditor.legacyCorners=copy(result.previousCorners||result.corners);cropEditor.detectionNeedsReview=result.needsReview;}else await cropEditor.resetCorners();_fitCrop();}catch(error){toast('Detection failed. Please adjust corners manually.','error');}finally{hideProcessing();}};
     $('btnFitCrop').onclick=()=>{cropEditor.fitFull();_fitCrop();};$('btnPreviousDetection').onclick=()=>{cropEditor.useOriginalDetection();_fitCrop();};
     for(const kind of ['left','right','horizontal','vertical'])$('scanTransform-'+kind).onclick=()=>_transform(kind);
     // phone step bar (crop: Left Right All Next; filters: Left Crop Add More Done)
     const isFull=q=>{const img=cropEditor._getRotatedImg(),w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,f={tl:[0,0],tr:[w,0],br:[w,h],bl:[0,h]};return Object.keys(f).every(k=>Math.hypot(q[k].x-f[k][0],q[k].y-f[k][1])<3);};
-    const syncAll=()=>{const b=$('scanMobileBar')?.querySelector('[data-for=crop] [data-act=all] span');if(b&&cropEditor.corners)b.textContent=isFull(cropEditor.corners)?'Auto':'All';};
+    const syncAll=()=>{const b=$('scanMobileBar')?.querySelector('[data-for=crop] [data-act=all] span');if(b&&cropEditor.corners)b.textContent=isFull(cropEditor.corners)?'AI Auto':'All';};
     $('scanMobileBar')?.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||busy)return;const act=b.dataset.act;
       if(act==='left'||act==='right'){_transform(act);return;}
       if(act==='all'){if(isFull(cropEditor.corners)){const p=state.pages[state.editingIndex];cropEditor.corners=copy(p&&!isFull(p.cropCorners)?p.cropCorners:(cropEditor.legacyCorners||cropEditor.corners));}else cropEditor.fitFull();_fitCrop();syncAll();return;}
