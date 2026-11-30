@@ -59,6 +59,7 @@
 <!--  -->
 
 <link rel="stylesheet" href="css/style.css?v=20261130b">
+<link rel="stylesheet" href="css/cammaster-home.css?v=20261130c">
 </head>
 <body>
 
@@ -158,54 +159,9 @@
 <!-- ===== LAYOUT ===== -->
 <div class="layout">
 
-  <!-- SIDEBAR -->
-  <nav class="sidebar" aria-label="Main navigation">
-    <div class="sb-section">
-      <div class="sb-label">Main</div>
-      <button class="sb-item active" data-nav="home"><span class="sb-icon">🏠</span><span>Home</span></button>
-      <button class="sb-item" data-nav="docs"><span class="sb-icon">📄</span><span>My Documents</span></button>
-      <button class="sb-item" data-nav="favorites"><span class="sb-icon">⭐</span><span>Favorites</span></button>
-      <button class="sb-item" data-nav="recent"><span class="sb-icon">🕐</span><span>Recent</span></button>
-    </div>
-    <div class="sb-divider"></div>
-    <div class="sb-section">
-      <div class="sb-label">Scanner</div>
-      <button class="sb-item" data-tool="scan"><span class="sb-icon">📷</span><span>Smart Scan</span></button>
-      <button class="sb-item" data-tool="import-img"><span class="sb-icon">🖼️</span><span>Import Images</span></button>
-      <button class="sb-item" data-tool="import-pdf"><span class="sb-icon">📂</span><span>Import PDF</span></button>
-    </div>
-    <div class="sb-divider"></div>
-    <div class="sb-section">
-      <div class="sb-label">PDF Tools</div>
-      <button class="sb-item" data-tool="img-to-pdf"><span class="sb-icon">📑</span><span>Image to PDF</span></button>
-      <button class="sb-item" data-tool="pdf-to-img"><span class="sb-icon">🖼️</span><span>PDF to JPG</span></button>
-      <button class="sb-item" data-tool="merge"><span class="sb-icon">🔗</span><span>Merge PDF</span></button>
-      <button class="sb-item" data-tool="split"><span class="sb-icon">✂️</span><span>Split PDF</span></button>
-      <button class="sb-item" data-tool="compress"><span class="sb-icon">🗜️</span><span>Compress</span></button>
-      <button class="sb-item" data-tool="ocr"><span class="sb-icon">🔤</span><span>OCR Text</span></button>
-      <button class="sb-item" data-tool="word-counter"><span class="sb-icon">🔢</span><span>Word Counter</span></button>
-    </div>
-    <div class="sb-divider"></div>
-    <div class="sb-section">
-      <button class="sb-item" data-nav="settings"><span class="sb-icon">⚙️</span><span>Settings</span></button>
-      <button class="sb-item" data-nav="help"><span class="sb-icon">❓</span><span>Help & Support</span></button>
-    </div>
-
-    <div class="storage-card" id="storageCard">
-      <div class="sc-label"><span>Storage</span><span id="storageUsage">Free</span></div>
-      <div class="sc-bar"><div class="sc-fill" id="storageBar" style="width:2%"></div></div>
-      <p class="sc-hint" id="storageHint">Sign in to save documents to Google Drive</p>
-    </div>
-  </nav>
-
   <!-- CONTENT -->
   <main class="content" id="mainContent" role="main">
     <div class="content-wrap">
-
-      <!-- AdSense Top -->
-      <div class="ad-slot" aria-label="Advertisement">
-        <div class="adsense-slot" style="min-height:90px;width:100%;display:block;"></div>
-      </div>
 
       <!-- HERO (compact, scanner-app style) -->
       <style>
@@ -232,21 +188,54 @@
       @media(max-width:420px){.cs-tools{grid-template-columns:repeat(4,minmax(0,1fr))}.cs-tools .cs-tool:nth-child(8){display:none}.cs-hero{padding:14px 12px}.cs-hero h1{font-size:17px}}
       .cs-ic svg .f{fill:var(--ic-fg);stroke:none}.cs-ic svg .l{fill:var(--ic-fg);opacity:.36;stroke:none}.cs-ic svg .w{fill:#fff;stroke:none}.cs-ic svg .ws{fill:none;stroke:#fff;stroke-width:1.7}.cs-ic svg .fs{fill:none;stroke:var(--ic-fg);stroke-width:2.1}
       </style>
-      <section class="cs-hero" aria-label="Document Scanner">
-        <h1 data-i18n="hero.title">Free Online PDF Tools &amp; Document Scanner</h1>
-        <p class="cs-sub">Merge, split, compress, convert and OCR PDFs free. Files stay on your device — no sign-up, no watermark.</p>
-        <div class="upload-box" id="uploadBox" role="button" tabindex="0">
-          <div class="upload-icon cs-dz-art" aria-hidden="true"><img src="/images/dropzone-pc.svg" width="168" height="112" alt="Upload documents from your computer" loading="eager" fetchpriority="high"></div>
-          <h2 class="upload-text" data-i18n="upload.drop">Drag and drop files here, or click to upload</h2>
-          <p class="upload-hint" data-i18n="upload.hint">JPG, PNG or PDF — several files at once</p>
-          <div class="upload-actions">
-            <button class="action-btn" onclick="event.stopPropagation();window.location.href='scanner.html'" aria-label="Smart Scan"><span class="cs-ic" style="--ic-bg:#fff1ea;--ic-fg:#ff6333"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 8a2 2 0 0 1 2-2h2l1.2-1.8h5.6L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle class="w" cx="12" cy="12.5" r="3.7"/><circle class="f" cx="12" cy="12.5" r="1.9"/></svg></span><span data-i18n="hero.btn.scan">Smart Scan</span></button>
-            <button class="action-btn" onclick="event.stopPropagation();document.getElementById('fileInputImg').click()" aria-label="Import images"><span class="cs-ic" style="--ic-bg:#e8f0ff;--ic-fg:#2f6bff"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3" y="5" width="18" height="14" rx="3"/><circle class="w" cx="8.5" cy="10" r="1.7"/><path class="w" d="M5 17.5l4.5-4 3.5 3 2.5-2 3.5 3z"/></svg></span><span data-i18n="hero.btn.import">Import Images</span></button>
-            <button class="action-btn" onclick="event.stopPropagation();document.getElementById('fileInputPDF').click()" aria-label="Import PDF"><span class="cs-ic" style="--ic-bg:#fdecec;--ic-fg:#e5383b"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path class="ws" d="M8.5 12.5h7M8.5 16.2h4.6"/></svg></span><span data-i18n="hero.btn.pdf">Import PDF</span></button>
+      <div class="cm-home cm-home-site">
+      <nav class="cm-side" aria-label="CamMaster menu">
+        <a class="cm-side-brand" href="/"><img src="/icons/cammaster-192.png" width="30" height="30" alt=""><span><b>CamMaster</b><small>by PDFdukan</small></span></a>
+        <a class="cm-side-item" href="/" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z"/></svg>Home</a>
+        <a class="cm-side-item" href="scanner.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M7.5 12h9"/></svg>Scan</a>
+        <a class="cm-side-item" href="#recent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.2l2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg>My Documents</a>
+        <a class="cm-side-item" href="tools.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>Toolbox</a>
+        <a class="cm-side-item" href="tools.html#favorites"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/></svg>Favorites</a>
+        <div class="cm-side-label">More</div>
+        <a class="cm-side-item" href="settings.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+        <a class="cm-side-item" href="help.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.9v.1"/></svg>Help &amp; Support</a>
+        <div class="cm-side-app" id="cmSideApp" hidden><b>CamMaster app</b><p>Install it on this device: opens like an app, works offline.</p><button type="button" id="cmSideInstall">Install the app</button></div>
+      </nav>
+      <div class="cm-main">
+        <button type="button" class="cm-search" id="cmSearch" aria-label="Search tools"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><span>Search tools…</span></button>
+        <div class="cm-hello">
+          <h1 data-i18n="hero.title">Free Online PDF Tools &amp; Document Scanner</h1>
+          <p>Merge, split, compress, convert and OCR PDFs free. Files stay on your device — no sign-up, no watermark.</p>
+        </div>
+        <div class="scanner-upload">
+          <div class="upload-zone" id="uploadBox">
+            <svg class="cm-art" viewBox="0 0 132 96" aria-hidden="true" focusable="false"><rect class="pg" x="40" y="10" width="52" height="70" rx="7"/><path class="ln" d="M50 26h32M50 35h32M50 44h22M50 53h28M50 62h16"/><path class="fr" d="M30 22V14a6 6 0 0 1 6-6h8M88 8h8a6 6 0 0 1 6 6v8M102 70v8a6 6 0 0 1-6 6h-8M44 84h-8a6 6 0 0 1-6-6v-8"/><rect class="sl" x="32" y="43.5" width="68" height="3.5" rx="1.75"/></svg>
+            <h2 class="uz-title" data-i18n="upload.drop">Scan or import documents</h2>
+            <p class="uz-hint"><span class="uz-drop">Drop photos or PDFs here, or pick an option. </span>JPG, PNG or PDF — several files at once.</p>
+            <div class="cm-acts">
+              <button type="button" class="cm-act cm-act-main" id="cmSmartScan" onclick="event.stopPropagation();document.getElementById('fileInputCameraHome').click()"><span class="cs-ic" style="--ic-bg:#fff1ea;--ic-fg:#ff6333"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 8a2 2 0 0 1 2-2h2l1.2-1.8h5.6L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle class="w" cx="12" cy="12.5" r="3.7"/><circle class="f" cx="12" cy="12.5" r="1.9"/></svg></span>Smart Scan</button>
+              <button type="button" class="cm-act" onclick="event.stopPropagation();document.getElementById('fileInputImg').click()"><span class="cs-ic" style="--ic-bg:#e8f0ff;--ic-fg:#2f6bff"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3" y="5" width="18" height="14" rx="3"/><circle class="w" cx="8.5" cy="10" r="1.7"/><path class="w" d="M5 17.5l4.5-4 3.5 3 2.5-2 3.5 3z"/></svg></span>Import Images</button>
+              <button type="button" class="cm-act" onclick="event.stopPropagation();document.getElementById('fileInputPDF').click()"><span class="cs-ic" style="--ic-bg:#fdecec;--ic-fg:#e5383b"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path class="ws" d="M8.5 12.5h7M8.5 16.2h4.6"/></svg></span>Import PDF</button>
+            </div>
           </div>
         </div>
-        <nav class="cs-tools" aria-label="Popular tools"><a class="cs-tool" href="scanner.html"><span class="cs-ic" style="--ic-bg:#fff1ea;--ic-fg:#ff6333"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 8a2 2 0 0 1 2-2h2l1.2-1.8h5.6L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle class="w" cx="12" cy="12.5" r="3.7"/><circle class="f" cx="12" cy="12.5" r="1.9"/></svg></span><span class="cs-tl">Smart Scan</span></a><a class="cs-tool" href="tools/pdf-to-word-converter.html"><span class="cs-ic" style="--ic-bg:#e8f0ff;--ic-fg:#2f6bff"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M8 3h7l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><rect class="f" x="3" y="9" width="12" height="9" rx="2"/><path class="ws" d="M5.6 11.6l1.3 3.9 1.6-3.1 1.6 3.1 1.3-3.9"/></svg></span><span class="cs-tl">PDF to Word</span></a><a class="cs-tool" href="tools/image-to-pdf-converter.html"><span class="cs-ic" style="--ic-bg:#fdecec;--ic-fg:#e5383b"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="3" y="4" width="13" height="11" rx="2.5"/><circle class="f" cx="7" cy="8" r="1.5"/><rect class="f" x="9.5" y="11.5" width="11.5" height="8.5" rx="2.2"/><path class="ws" d="M12.5 15.8h5.2M15.6 13.7l2.1 2.1-2.1 2.1"/></svg></span><span class="cs-tl">JPG to PDF</span></a><a class="cs-tool" href="tools/pdf-to-image-converter.html"><span class="cs-ic" style="--ic-bg:#e9f8ef;--ic-fg:#1f9d55"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M5 3h8l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><rect class="f" x="9" y="11" width="12" height="10" rx="2.2"/><circle class="w" cx="12.6" cy="14.6" r="1.3"/><path class="w" d="M10.2 20l3.4-3 2.4 2 1.8-1.5 2.2 2.3v.2H10.2z"/></svg></span><span class="cs-tl">PDF to JPG</span></a><a class="cs-tool" href="tools/merge-pdf.html"><span class="cs-ic" style="--ic-bg:#f1ebff;--ic-fg:#7c4dff"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="3" y="3" width="12" height="12" rx="2.8"/><rect class="f" x="9" y="9" width="12" height="12" rx="2.8"/><path class="ws" d="M12.5 15h5M15 12.5v5"/></svg></span><span class="cs-tl">Merge PDF</span></a><a class="cs-tool" href="tools/extract-pdf-pages.html"><span class="cs-ic" style="--ic-bg:#fff6e0;--ic-fg:#e69500"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M6 3h5v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path class="l" d="M13 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5z"/></svg></span><span class="cs-tl">Split PDF</span></a><a class="cs-tool" href="tools/compress-pdf-reduce-file-size.html"><span class="cs-ic" style="--ic-bg:#e6f7fa;--ic-fg:#0ea5b7"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="4" y="3" width="16" height="18" rx="3.5"/><rect class="f" x="7" y="11" width="10" height="2.2" rx="1.1"/><path class="fs" d="M12 5.2v3.6M10.2 7.3l1.8 1.8 1.8-1.8M12 18.8v-3.6M10.2 16.7l1.8-1.8 1.8 1.8"/></svg></span><span class="cs-tl">Compress PDF</span></a><a class="cs-tool" href="tools/ocr-image-to-text.html"><span class="cs-ic" style="--ic-bg:#eef0f4;--ic-fg:#475569"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="3" y="4" width="18" height="16" rx="3.5"/><path class="fs" d="M8 9h8M12 9v7"/></svg></span><span class="cs-tl">Image to Text</span></a><a class="cs-tool" href="tools.html"><span class="cs-ic" style="--ic-bg:#eef0f4;--ic-fg:#334155"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="4" y="4" width="7" height="7" rx="2"/><rect class="l" x="13" y="4" width="7" height="7" rx="2"/><rect class="l" x="4" y="13" width="7" height="7" rx="2"/><rect class="f" x="13" y="13" width="7" height="7" rx="2"/></svg></span><span class="cs-tl">All Tools</span></a></nav>
-      </section>
+        <section class="cm-block" aria-labelledby="cmToolsHead">
+          <div class="cm-head"><h2 id="cmToolsHead">Scanner tools</h2><a href="tools.html">All tools</a></div>
+          <nav class="cm-tools" aria-label="Scanner tools"><a class="cm-tool" href="scanner.html#idcard"><span class="cs-ic" style="--ic-bg:#e7f6ee;--ic-fg:#16a34a"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="2.5" y="5" width="19" height="14" rx="3"/><circle class="w" cx="8.3" cy="11" r="2.1"/><path class="w" d="M4.9 16.3c.6-1.7 1.8-2.6 3.4-2.6s2.8.9 3.4 2.6z"/><path class="ws" d="M14.3 10h4.2M14.3 13.6h3"/></svg></span><span>ID Card</span></a><a class="cm-tool" href="tools/ocr-image-to-text.html"><span class="cs-ic" style="--ic-bg:#eef0f4;--ic-fg:#475569"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="3" y="4" width="18" height="16" rx="3.5"/><path class="fs" d="M8 9h8M12 9v7"/></svg></span><span>Extract Text</span></a><a class="cm-tool" href="tools/image-to-pdf-converter.html"><span class="cs-ic" style="--ic-bg:#fdecec;--ic-fg:#e5383b"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="3" y="4" width="13" height="11" rx="2.5"/><circle class="f" cx="7" cy="8" r="1.5"/><rect class="f" x="9.5" y="11.5" width="11.5" height="8.5" rx="2.2"/><path class="ws" d="M12.5 15.8h5.2M15.6 13.7l2.1 2.1-2.1 2.1"/></svg></span><span>Image to PDF</span></a><a class="cm-tool" href="tools/pdf-to-word-converter.html"><span class="cs-ic" style="--ic-bg:#e8f0ff;--ic-fg:#2f6bff"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="l" d="M8 3h7l4 4v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><rect class="f" x="3" y="9" width="12" height="9" rx="2"/><path class="ws" d="M5.6 11.6l1.3 3.9 1.6-3.1 1.6 3.1 1.3-3.9"/></svg></span><span>PDF to Word</span></a><a class="cm-tool" href="tools/merge-pdf.html"><span class="cs-ic" style="--ic-bg:#f1ebff;--ic-fg:#7c4dff"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="3" y="3" width="12" height="12" rx="2.8"/><rect class="f" x="9" y="9" width="12" height="12" rx="2.8"/><path class="ws" d="M12.5 15h5M15 12.5v5"/></svg></span><span>Merge PDF</span></a><a class="cm-tool" href="tools/compress-pdf-reduce-file-size.html"><span class="cs-ic" style="--ic-bg:#e6f7fa;--ic-fg:#0ea5b7"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="l" x="4" y="3" width="16" height="18" rx="3.5"/><rect class="f" x="7" y="11" width="10" height="2.2" rx="1.1"/><path class="fs" d="M12 5.2v3.6M10.2 7.3l1.8 1.8 1.8-1.8M12 18.8v-3.6M10.2 16.7l1.8-1.8 1.8 1.8"/></svg></span><span>Compress PDF</span></a><a class="cm-tool" href="photo-scanner.html"><span class="cs-ic" style="--ic-bg:#ffece7;--ic-fg:#ff6333"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs" d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect class="f" x="6.5" y="7" width="11" height="10" rx="2"/><circle class="w" cx="10" cy="10.4" r="1.3"/><path class="w" d="M7.6 16l3-3 2 1.8 1.5-1.2 2.4 2.4z"/></svg></span><span>Photo Scan</span></a><a class="cm-tool" href="tools.html"><span class="cs-ic" style="--ic-bg:#eef0f4;--ic-fg:#334155"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="4" y="4" width="7" height="7" rx="2"/><rect class="l" x="13" y="4" width="7" height="7" rx="2"/><rect class="l" x="4" y="13" width="7" height="7" rx="2"/><rect class="f" x="13" y="13" width="7" height="7" rx="2"/></svg></span><span>All Tools</span></a></nav>
+        </section>
+        <section class="cm-block cm-recent" id="recent" aria-labelledby="cmRecentHead">
+          <div class="cm-head"><h2 id="cmRecentHead">Recent documents</h2><a href="scanner.html">Open scanner</a></div>
+          <div class="recent-grid" id="recentGrid"></div>
+        </section>
+      </div>
+      </div>
+
+      <!-- AdSense Top -->
+      <div class="ad-slot" aria-label="Advertisement">
+        <div class="adsense-slot" style="min-height:90px;width:100%;display:block;"></div>
+      </div>
+
+
 
       <!-- All tools, grouped by task -->
       <section class="home-tools" id="all-tools" aria-labelledby="toolsHead">
@@ -296,14 +285,6 @@
         <div class="adsense-slot" style="min-height:90px;width:100%;display:block;"></div>
       </div>
 
-      <!-- RECENT DOCUMENTS -->
-      <section aria-label="Recent Documents">
-        <div class="section-header">
-          <h2 class="section-title"><span class="st-icon">🕐</span> Recent Documents</h2>
-          <span class="see-all" onclick="window.location.href='scanner.html'">View All →</span>
-        </div>
-        <div class="recent-grid" id="recentGrid"></div>
-      </section>
 
       <!-- SEO: Why PDFdukan -->
       <section class="seo-section" aria-labelledby="whyHead">
@@ -500,6 +481,7 @@
 <!-- Hidden file inputs — capture files before redirect for unified UX -->
 <input type="file" id="fileInputImg" accept="image/*" data-cloud-accept="image/*,.pdf" multiple aria-label="Import images">
 <input type="file" id="fileInputPDF" accept=".pdf" multiple aria-label="Import PDF">
+<input type="file" id="fileInputCameraHome" accept="image/*" capture="environment" aria-label="Take a photo">
 
 <!-- Toast -->
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
@@ -528,7 +510,7 @@
   <div class="brand-loader-sub">Please wait</div>
 </div>
 
-<script src="js/app.js?v=20261129c"></script>
+<script src="js/app.js?v=20261130c"></script>
 <script>
 /* ── HOME PAGE UPLOAD & UNIFIED FILE HANDOFF ───────────────── */
 async function _redirectWithFiles(files, dest) {
@@ -541,7 +523,6 @@ async function _redirectWithFiles(files, dest) {
 // Upload box
 const _box = document.getElementById('uploadBox');
 _box.addEventListener('click', () => document.getElementById('fileInputImg').click());
-_box.addEventListener('keypress', e => { if (e.key === 'Enter' || e.key === ' ') document.getElementById('fileInputImg').click(); });
 ['dragenter','dragover'].forEach(ev =>
   _box.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); _box.classList.add('drag-over'); })
 );
@@ -565,6 +546,11 @@ document.getElementById('fileInputImg').addEventListener('change', function() {
 document.getElementById('fileInputPDF').addEventListener('change', function() {
   if (this.files.length) _redirectWithFiles([...this.files], 'scanner.html');
 });
+// Smart Scan and the tab-bar camera button: take a photo here, then open it in the scanner
+document.getElementById('fileInputCameraHome').addEventListener('change', function() {
+  if (this.files.length) _redirectWithFiles([...this.files], 'scanner.html');
+});
+document.querySelector('.cm-tabbar .mob-nav-fab')?.addEventListener('click', e => { e.preventDefault(); document.getElementById('fileInputCameraHome').click(); });
 </script>
 
 <!-- Notification Overlay -->

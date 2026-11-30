@@ -38,7 +38,10 @@
 
   // ── install offer ───────────────────────────────────────────────
   var path = location.pathname, OFFER = /^\/($|index\.html|scanner\.html|photo-scanner\.html|tools\.html)/.test(path);
+  // "Not now" hides the offer for this visit only; the menu's install card
+  // stays available. An installed app is remembered for good.
   var DISMISS = 'cm_install_dismissed', snoozed = +(ls.get(DISMISS) || 0) > Date.now();
+  try { if (sessionStorage.getItem('cm_install_later') === '1') snoozed = true; } catch (e) {}
   var ua = navigator.userAgent || '', iOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var safari = iOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
   var deferred = null, chip = null;
@@ -60,7 +63,7 @@
       '.cm-app body{overscroll-behavior-y:contain}';
     d.head.appendChild(s);
   }
-  function close(snooze) { if (chip) { chip.remove(); chip = null; } if (snooze) ls.set(DISMISS, String(Date.now() + 14 * 864e5)); }
+  function close(snooze) { if (chip) { chip.remove(); chip = null; } if (snooze) { snoozed = true; try { sessionStorage.setItem('cm_install_later', '1'); } catch (e) {} } }
   function show(kind) {
     if (chip || inApp || snoozed || !OFFER) return;
     // never on top of the cookie notice: wait until it is answered
@@ -165,4 +168,21 @@
     install: function () { if (deferred) { deferred.prompt(); deferred = null; return true; } if (iOS) { snoozed = false; show('ios'); } return false; },
     inApp: inApp
   };
+
+  // Install card in the CamMaster menu (home page, scanner) and the phone
+  // search field: shown/wired on any page that has them.
+  function bindMenu() {
+    var search = d.getElementById('cmSearch');
+    if (search && !search._cm) { search._cm = 1; search.addEventListener('click', function () {
+      if (typeof window.toggleMobileNav !== 'function') return;
+      window.toggleMobileNav(); setTimeout(function () { var i = d.querySelector('#mobileNavDrawer .mnd-search input'); if (i) i.focus(); }, 80); }); }
+    var card = d.getElementById('cmSideApp'), btn = d.getElementById('cmSideInstall');
+    if (!card || !btn) return;
+    var sync = function () { card.hidden = !(!inApp && deferred); };
+    btn.onclick = function () { if (!deferred) return; var e = deferred; deferred = null; e.prompt(); e.userChoice.then(function (c) { if (window.gtag) gtag('event', 'app_install_prompt', { outcome: c && c.outcome }); }); close(false); sync(); };
+    addEventListener('beforeinstallprompt', function () { setTimeout(sync, 0); });
+    addEventListener('appinstalled', sync);
+    sync();
+  }
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', bindMenu); else bindMenu();
 })();

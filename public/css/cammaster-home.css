@@ -85,6 +85,14 @@ html[data-theme="dark"] .cm-tool .cs-ic[style*="#475569"],html[data-theme="dark"
 .cm-recent .empty-state{padding:22px 12px}
 .cm-recent .empty-state .es-icon{font-size:36px;margin-bottom:8px}
 
+/* home page: page heading above the import card */
+.cm-hello h1{font-size:22px;line-height:1.25;font-weight:800;margin:0 0 4px;color:var(--text)}
+.cm-hello p{font-size:14px;color:var(--text-3);margin:0}
+.cm-home-site{margin-bottom:22px}
+/* on the home page the menu scrolls with the page (its content box is the scroller, so sticky offsets misplace it) */
+.cm-home-site .cm-side{position:static}
+@media (max-width:640px){.cm-hello h1{font-size:18px}.cm-hello p{font-size:13px}}
+
 /* tablets: the menu folds away */
 @media (max-width:1000px){
   .cm-home{grid-template-columns:minmax(0,1fr)}

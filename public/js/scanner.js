@@ -80,15 +80,8 @@ const ScannerApp = (() => {
     document.querySelector('.cm-tabbar .mob-nav-fab')?.addEventListener('click',e=>{
       const cam=$('fileInputCamera');if(!cam||!$('scanEditor').hidden)return;e.preventDefault();cam.click();
     });
-    $('cmSearch')?.addEventListener('click',()=>{
-      if(typeof toggleMobileNav!=='function')return;
-      toggleMobileNav();setTimeout(()=>document.querySelector('#mobileNavDrawer .mnd-search input')?.focus(),80);
-    });
-    const card=$('cmSideApp'),btn=$('cmSideInstall');if(!card||!btn)return;
-    const sync=()=>{const a=window.CamMasterApp;card.hidden=!(a&&!a.inApp&&a.canInstall());};
-    btn.onclick=()=>{window.CamMasterApp?.install();setTimeout(sync,500);};
-    addEventListener('beforeinstallprompt',()=>setTimeout(sync,0));addEventListener('appinstalled',sync);
-    if(document.readyState==='complete')sync();else addEventListener('load',()=>setTimeout(sync,300),{once:true});
+    // ID Card picked on the home page: same front+back layout, the photos are added here
+    if(location.hash==='#idcard'){const sel=$('pdfLayout');if(sel)sel.value='id2';toast('ID card: add a photo of the front and one of the back. The PDF puts both on one page.','info',6000);}
   }
   async function _loadFile(file){
     const url=URL.createObjectURL(file);
