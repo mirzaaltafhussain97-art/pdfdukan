@@ -87,7 +87,10 @@ const MLDetector = (() => {
   // precisely than the point-regression fallback; use it whenever it exists.
   const HEATMAP_MODELS = ['lcnet100_h_e_bifpn_256_fp32.onnx', 'fastvit_t8_h_e_bifpn_256_fp32.onnx'].map(modelPath);
   const POINT_MODEL = modelPath('docaligner.onnx');
-  const MARGINS = [0, 0.1, 0.2, 0.3, 0.4];
+  // Phones: one padding fewer and no second copy of the light model (less
+  // work and memory); both models still run, the heavy one once it is in.
+  const LITE = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent || '');
+  const MARGINS = LITE ? [0, 0.1, 0.2, 0.3] : [0, 0.1, 0.2, 0.3, 0.4];
   let _kind = null, _lastConfidence = 0, _heat = [], _lastDebug = null;
   const WASM_PATHS = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/';
   const S = 256;                 // model input side
@@ -115,10 +118,11 @@ const MLDetector = (() => {
         // A second copy of the light model on another thread takes the wider
         // paddings, so hard photos finish sooner. Same model, same inputs:
         // identical answers, only computed in parallel. Used once it is ready.
-        const assist = inWorker && (self.navigator && navigator.hardwareConcurrency || 2) >= 4 ? startHelper(HEATMAP_MODELS[0]) : null;
+        const assist = inWorker && !LITE && (self.navigator && navigator.hardwareConcurrency || 2) >= 4 ? startHelper(HEATMAP_MODELS[0]) : null;
         try { _heat.push({ session: await ort.InferenceSession.create(HEATMAP_MODELS[0], { executionProviders: ['wasm'] }) }); } catch (_) {}
         if (assist && _heat[0]) { const first = _heat[0]; assist.ready.then(ok => { if (ok) first.assist = assist; }); }
-        if (helper && await helper.ready) _heat.push({ remote: helper });
+        // The heavier model joins when it has loaded; detection never waits for it.
+        if (helper) helper.ready.then(ok => { if (ok) _heat.push({ remote: helper }); });
         else { try { _heat.push({ session: await ort.InferenceSession.create(HEATMAP_MODELS[1], { executionProviders: ['wasm'] }) }); } catch (_) {} }
         if (_heat.length) { _session = _heat[0]; _kind = 'heatmap'; }
         else { _session = await ort.InferenceSession.create(POINT_MODEL, { executionProviders: ['wasm'] }); _kind = 'point'; }
@@ -308,11 +312,12 @@ const MLDetector = (() => {
     const touchesFrame = q => q.filter(p => p.x < tol || p.y < tol || p.x > W - tol || p.y > H - tol).length >= 2;
     // The helper model starts on its own thread right away; its answers are
     // read in exactly the same order the sequential loop used to produce them.
-    const remotes = _heat.map(runner => runner.remote ? runner.remote.run(MARGINS.map(m => tensorFor(m).tensor.data), S) : null);
-    const ASSIST_FROM = 2, assists = _heat.map(runner => runner.assist ? runner.assist.run(MARGINS.slice(ASSIST_FROM).map(m => tensorFor(m).tensor.data), S) : null);
+    const heat = _heat.slice();   // the models ready now (one may join later)
+    const remotes = heat.map(runner => runner.remote ? runner.remote.run(MARGINS.map(m => tensorFor(m).tensor.data), S) : null);
+    const ASSIST_FROM = 2, assists = heat.map(runner => runner.assist ? runner.assist.run(MARGINS.slice(ASSIST_FROM).map(m => tensorFor(m).tensor.data), S) : null);
     try {
-    for (let r_i = 0; r_i < _heat.length; r_i++) {
-      const runner = _heat[r_i], remote = remotes[r_i];
+    for (let r_i = 0; r_i < heat.length; r_i++) {
+      const runner = heat[r_i], remote = remotes[r_i];
       for (let m_i = 0; m_i < MARGINS.length; m_i++) {
         const margin = MARGINS[m_i];
         const { tensor, side, ox, oy } = tensorFor(margin);

@@ -1,6 +1,6 @@
 // filters.js has no DOM dependency in its pixel-processing functions.
 self.window = self;
-importScripts('scan-lines.js?v=20261129d','filters.js?v=20261130d');
+importScripts('scan-lines.js?v=20261129d','filters.js?v=20261130f');
 self.onmessage = async ({ data: { pixels, bitmap, filter, adjustments } }) => {
   try {
     if(['bw','bwsoft','noshadow','enhance','grayscale'].includes(filter)){

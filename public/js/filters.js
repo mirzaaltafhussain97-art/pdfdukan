@@ -651,11 +651,11 @@ function _paperField(data, w, h) {
   // paper. A light cast is warm, or fades slowly, so it does not qualify.
   let colourBlock = false;
   if (tinted > n * 0.15) {
-    const lab = new Uint8Array(n), q = new Int32Array(n), pb = 1 - pr - pg; let best = 0, bAb = 0, bRim = 0, bDb = 0, bDr = 0;
+    const lab = new Uint8Array(n), q = new Int32Array(n), pb = 1 - pr - pg; let best = 0, bAb = 0, bRim = 0, bDb = 0, bDr = 0, bL = 0; const paperL = lum[order[Math.floor(order.length * 0.2)]] || 255;
     for (let p0 = 0; p0 < n; p0++) { if (lab[p0] || D[p0] <= 0.018) continue;
-      let h = 0, t = 0, rim = 0, ab = 0, sdb = 0, sdr = 0; q[t++] = p0; lab[p0] = 1;
+      let h = 0, t = 0, rim = 0, ab = 0, sdb = 0, sdr = 0, sl = 0; q[t++] = p0; lab[p0] = 1;
       while (h < t) { const p = q[h++], x = p % sw, y = (p - x) / sw; let edge = false;
-        const ss = Math.max(1, close[0][p] + close[1][p] + close[2][p]); sdr += close[0][p] / ss - pr; sdb += close[2][p] / ss - pb;
+        const ss = Math.max(1, close[0][p] + close[1][p] + close[2][p]); sdr += close[0][p] / ss - pr; sdb += close[2][p] / ss - pb; sl += lum[p];
         if (x > 0) { if (D[p - 1] > 0.018) { if (!lab[p - 1]) { lab[p - 1] = 1; q[t++] = p - 1; } } else edge = true; }
         if (x < sw - 1) { if (D[p + 1] > 0.018) { if (!lab[p + 1]) { lab[p + 1] = 1; q[t++] = p + 1; } } else edge = true; }
         if (y > 0) { if (D[p - sw] > 0.018) { if (!lab[p - sw]) { lab[p - sw] = 1; q[t++] = p - sw; } } else edge = true; }
@@ -663,8 +663,10 @@ function _paperField(data, w, h) {
         if (edge) { rim++; let a = false;
           for (let k = 1; k <= 3 && !a; k++) a = (x - k >= 0 && D[p - k] < 0.009) || (x + k < sw && D[p + k] < 0.009) || (y - k >= 0 && D[p - k * sw] < 0.009) || (y + k < sh && D[p + k * sw] < 0.009);
           if (a) ab++; } }
-      if (t > best) { best = t; bAb = ab; bRim = rim; bDb = sdb / t; bDr = sdr / t; } }
-    colourBlock = best >= n * 0.15 && bRim > 0 && bAb >= bRim * 0.3 && bDb >= 0.025 && bDr <= -0.015;
+      if (t > best) { best = t; bAb = ab; bRim = rim; bDb = sdb / t; bDr = sdr / t; bL = sl / t; } }
+    // pale (a printed ground, not a dark frame or panel), cool, sharp-edged
+    colourBlock = best >= n * 0.10 && bRim > 0 && bAb >= bRim * 0.25 && bDb >= 0.02 && bDr <= -0.015 && bL >= paperL * 0.6;
+    _paperField.lastBlock = { big: best / n, abr: bRim ? bAb / bRim : 0, db: bDb, dr: bDr, light: bL / paperL };
   }
   // 2) printed dark blocks: a strong step within 2 px (a shadow's edge is a ramp).
   //    Seed the dark side, then grow through pixels about as dark as the seed.
@@ -798,8 +800,25 @@ function _applyMagicPro(data,w,h){
   const ar=Math.max(w,h)/Math.max(1,Math.min(w,h)),idCard=field&&ar>1.45&&ar<1.75&&field.tinted2>0.2&&_faintShare(data,w,h,field)>0.055;
   // A book cover or certificate printed in a broad colour keeps it, as a
   // colour scan (the paper-flattening below would turn that colour white).
-  if(!field||idCard||field.covered>0.55||field.tinted>0.25||field.colourBlock){_applyMagicProLegacy(data,w,h);return;}
+  if(field&&field.colourBlock&&!idCard){_applyMagicProLegacy(data,w,h);_colourScanTone(data,w,h);return;}
+  if(!field||idCard||field.covered>0.55||field.tinted>0.25){_applyMagicProLegacy(data,w,h);return;}
   _applyPaperTone(data,w,h,field,'magic');
+}
+/* Colour scan look for a printed cover or certificate: the lightest paper
+   becomes white, the darkest print near black, colours a little livelier
+   (a washed-out photo of a blue cover comes back blue, not grey). */
+function _colourScanTone(data,w,h){
+  const n=w*h,step=Math.max(1,Math.floor(n/60000)),Ls=[];
+  for(let p=0;p<n;p+=step){const i=p*4;Ls.push(.299*data[i]+.587*data[i+1]+.114*data[i+2]);}
+  Ls.sort((a,b)=>a-b);const lo=Ls[Math.floor(Ls.length*.005)],hiL=Ls[Math.floor(Ls.length*.95)];
+  // white point per channel from the lightest paper (keeps white white, removes a cast)
+  let sr=0,sg=0,sb=0,c=0;for(let p=0;p<n;p+=step){const i=p*4,L=.299*data[i]+.587*data[i+1]+.114*data[i+2];if(L>=hiL){sr+=data[i];sg+=data[i+1];sb+=data[i+2];c++;}}
+  if(!c||hiL-lo<40)return;
+  const wr=sr/c,wg=sg/c,wb=sb/c,b0=Math.max(0,lo-4),lut=k=>{const a=new Float32Array(256),wp=[wr,wg,wb][k];for(let v=0;v<256;v++){let t=(v-b0)/Math.max(30,wp-b0);t=t<0?0:t>1?1:t;a[v]=t;}return a;};
+  const R=lut(0),G=lut(1),B=lut(2),sat=1.25;
+  for(let i=0;i<data.length;i+=4){let r=R[data[i]],g=G[data[i+1]],b=B[data[i+2]];const L=.299*r+.587*g+.114*b,k=sat*(1-Math.pow(L,6)*.6);
+    r=L+(r-L)*k;g=L+(g-L)*k;b=L+(b-L)*k;
+    data[i]=r<=0?0:r>=1?255:(r*255+.5)|0;data[i+1]=g<=0?0:g>=1?255:(g*255+.5)|0;data[i+2]=b<=0?0:b>=1?255:(b*255+.5)|0;}
 }
 /* Share of the open paper that is faintly marked (6-30 % darker than the
    paper level), measured on ~1100 px blocks so preview and export agree. */
