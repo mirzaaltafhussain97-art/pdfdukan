@@ -367,7 +367,7 @@ const MLDetector = (() => {
       dbg.push({ n: c.length, sum: +sum.toFixed(2), edge: +edge.toFixed(2), sides: sides.map(v => +v.toFixed(2)), pp: +pp.toFixed(2), score: +score.toFixed(3), q: [quad.tl, quad.tr, quad.br, quad.bl].map(p => [Math.round(p.x), Math.round(p.y)]) });
       const onFrame = [0,1,2,3].every(i => { const A = snapped[keys[i]], B = snapped[keys[(i+1)%4]];
         return (A.y < tol && B.y < tol) || (A.x > W-tol && B.x > W-tol) || (A.y > H-tol && B.y > H-tol) || (A.x < tol && B.x < tol); });
-      const entry = { score, sum, conf: c[0].conf, frameOnly: onFrame, frameSides: edge, raw: quad, snapEdge: edge, corners: { tl: snapped.tl, tr: snapped.tr, br: snapped.br, bl: snapped.bl } };
+      const entry = { score, sum, pp, conf: c[0].conf, frameOnly: onFrame, frameSides: edge, raw: quad, snapEdge: edge, corners: { tl: snapped.tl, tr: snapped.tr, br: snapped.br, bl: snapped.bl } };
       allClusters.push(entry);
       if (!best || score > best.score) best = entry;
     }
@@ -380,20 +380,25 @@ const MLDetector = (() => {
     // plain (a card on a bedsheet or on white paper). That object is the scan.
     const frameSidesOf = (q, tf = 1) => { const ks = ['tl','tr','br','bl'], t = tol * tf; let n = 0; for (let i = 0; i < 4; i++) { const A = q[ks[i]], B = q[ks[(i+1)%4]];
       if ((A.y < t && B.y < t) || (A.x > W-t && B.x > W-t) || (A.y > H-t && B.y > H-t) || (A.x < t && B.x < t)) n++; } return n; };
-    const squarish = (q, par = true) => { const ks = ['tl','tr','br','bl']; return ks.every((k, i) => { const p = q[k], a = q[ks[(i+3)%4]], b = q[ks[(i+1)%4]];
+    const squarish = (q, par = true, parDeg = 8) => { const ks = ['tl','tr','br','bl']; return ks.every((k, i) => { const p = q[k], a = q[ks[(i+3)%4]], b = q[ks[(i+1)%4]];
       const ux = a.x-p.x, uy = a.y-p.y, vx = b.x-p.x, vy = b.y-p.y, c = (ux*vx + uy*vy) / Math.max(1e-6, Math.hypot(ux, uy) * Math.hypot(vx, vy)); return Math.abs(c) < 0.42; })
       // opposite sides close to parallel (a flat object seen from a normal angle)
       && (!par || [0, 1].every(i => { const d = j => Math.atan2(q[ks[(j+1)%4]].y - q[ks[j]].y, q[ks[(j+1)%4]].x - q[ks[j]].x);
-        let g = Math.abs(d(i) - d(i+2)) % (2*Math.PI); g = Math.abs(g - Math.PI); return g < 8 * Math.PI / 180; })); };
+        let g = Math.abs(d(i) - d(i+2)) % (2*Math.PI); g = Math.abs(g - Math.PI); return g < parDeg * Math.PI / 180; })); };
     // (one frame side is enough when another outline has most of the support)
     if (best.frameOnly || frameSidesOf(best.corners) >= 1) {
       const fa = q => Math.abs(['tl','tr','br','bl'].reduce((a, k, i, ks) => { const p = q[k], r = q[ks[(i+1)%4]]; return a + p.x*r.y - r.x*p.y; }, 0)) / 2 / (W*H);
-      const alts = allClusters.filter(c => c !== best && frameSidesOf(c.raw, 2) <= 2 && frameSidesOf(c.raw) < frameSidesOf(best.corners) && squarish(c.raw) && c.sum >= (frameSidesOf(best.corners) >= 2 || best.frameOnly ? 0.3 : 0.6) * best.sum && fa(c.raw) >= 0.03 && fa(c.raw) <= 0.8 && fa(c.raw) < 0.85 * fa(best.corners)).sort((a, b) => fa(b.raw) - fa(a.raw));
+      const alts = allClusters.filter(c => c !== best && frameSidesOf(c.raw, 2) <= 2 && frameSidesOf(c.raw) < frameSidesOf(best.corners) && squarish(c.raw, true, best.frameOnly ? 14 : 8) && c.sum >= (frameSidesOf(best.corners) >= 2 || best.frameOnly ? 0.3 : 0.6) * best.sum && fa(c.raw) >= 0.03 && fa(c.raw) <= 0.8 && fa(c.raw) < 0.85 * fa(best.corners)).sort((a, b) => fa(b.raw) - fa(a.raw));
       for (const alt of alts) {
         const pick = fa(alt.corners) / Math.max(1e-6, fa(alt.raw)) > 0.85 && fa(alt.corners) / Math.max(1e-6, fa(alt.raw)) < 1.18 ? alt.corners : alt.raw;
         const dd = _detailInOut(img, pick, best.corners);
-        _lastDebug.inner = { inD: +dd.inD.toFixed(4), outD: +dd.outD.toFixed(4) };
-        if (dd.outN > 50 && dd.outD < 0.012 && dd.inD > Math.max(0.02, 5 * dd.outD)) { _lastDebug.innerPicked = true; best = Object.assign({}, alt, { corners: pick }); break; }
+        _lastDebug.inner = { inD: +dd.inD.toFixed(4), outD: +dd.outD.toFixed(4), pp: +alt.pp.toFixed(2), edge: +alt.snapEdge.toFixed(2) };
+        // A whole-photo answer whose border is paper on two sides at most (a
+        // white desk or floor, not the sheet) loses to a clearly paper-like
+        // outline inside it with real edges (a book shot at an angle on a
+        // white desk, with a busy floor around it).
+        const sceneInner = best.frameOnly && best.frameSides <= 0.5 && alt.pp >= 0.85 && alt.snapEdge >= 0.15 && dd.inD > 0.02;
+        if ((dd.outN > 50 && dd.outD < 0.012 && dd.inD > Math.max(0.02, 5 * dd.outD)) || sceneInner) { _lastDebug.innerPicked = true; best = Object.assign({}, alt, { corners: pick }); break; }
       }
     }
     // The winner runs on to the photo border on one or two sides, but another
