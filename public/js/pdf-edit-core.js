@@ -381,8 +381,9 @@
     var scale = 4, fs = opts.size * scale, fam = (opts.local ? '"' + opts.local + '", ' : '') + cssStack(opts.fam || 'naskh');
     var c = document.createElement('canvas'), g = c.getContext('2d');
     var font = (opts.italic ? 'italic ' : '') + (opts.bold ? 'bold ' : '') + fs + 'px ' + fam;
+    var ws = opts.wordSpace ? opts.wordSpace * scale : 0; if (ws && 'wordSpacing' in g) g.wordSpacing = ws + 'px'; else ws = 0;
     g.font = font; var w = Math.ceil(g.measureText(text).width) + fs * 0.2, h = Math.ceil(fs * (opts.fam === 'nastaliq' ? 2.2 : 1.6));
-    c.width = Math.max(2, w); c.height = Math.max(2, h); g = c.getContext('2d'); g.font = font; g.direction = firstDir(text);
+    c.width = Math.max(2, w); c.height = Math.max(2, h); g = c.getContext('2d'); g.font = font; if (ws) g.wordSpacing = ws + 'px'; g.direction = firstDir(text);
     g.textAlign = g.direction === 'rtl' ? 'right' : 'left'; g.fillStyle = opts.color || '#000'; g.textBaseline = 'alphabetic';
     var base = Math.round(h * (opts.fam === 'nastaliq' ? 0.62 : 0.74));
     g.fillText(text, g.direction === 'rtl' ? c.width - fs * 0.1 : fs * 0.1, base);

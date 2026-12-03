@@ -1490,7 +1490,9 @@
       var xml = '', plain = '', buf = '', style = null, curLink = null, linkXml = '';
       function flush() {
         if (!buf) return;
-        // numbers and Latin inside Urdu/Arabic are left-to-right runs (else Word turns "38403-3631663-5" round)
+        // numbers and Latin inside Urdu/Arabic are left-to-right runs; one holding a - is also wrapped in a
+        // left-to-right isolate (the bidi rules would split "38403-3631663-5" at each "-" and turn the parts round)
+        if (rtl && style && style.ltr && /[-+]/.test(buf.trim())) { var lead = buf.match(/^\s*/)[0], trail = (buf.match(/\s+$/) || [''])[0]; buf = lead + '\u2066' + buf.trim() + '\u2069' + trail; }
         var pr = rPr(style, curLink ? '<w:rStyle w:val="Hyperlink"/>' : '', isHead, rtl && !(style && style.ltr));
         var r = run(buf, pr);
         if (curLink) linkXml += r; else xml += r;
@@ -1505,7 +1507,9 @@
           if (!spc && rtl && RTL_CHARS.test(p.str) && RTL_CHARS.test(s) && Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.3) spc = true;
           if ((spc || Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.15 * Math.min(it.size, p.size)) && !/\s$/.test(plain) && !/^\s/.test(s)) s = ' ' + s; }
         var key = { color: it.color || null, hl: it.hl || null, family: it.family, bold: it.bold, italic: it.italic, size: isHead ? it.size : (Math.abs(it.size - o.body) < 0.6 ? 0 : it.size) };
-        key.ltr = !!rtl && !RTL_CHARS.test(s) && /[0-9A-Za-z]/.test(s);
+        // a - / , between two numbers stays in the number ("33100-6574463-9" is one left-to-right piece)
+        var nx = items[i + 1], ltrLike = function (t) { return !!t && !RTL_CHARS.test(t) && /[0-9A-Za-z]/.test(t); };
+        key.ltr = !!rtl && !RTL_CHARS.test(s) && (/[0-9A-Za-z]/.test(s) || (!!(style && style.ltr) && /^[\s\-\/.,:%+]+$/.test(s) && nx && ltrLike(nx.str)));
         var same = style && style.color === key.color && style.hl === key.hl && style.family === key.family && style.bold === key.bold && style.italic === key.italic && Math.abs((style.size || 0) - (key.size || 0)) < 0.6 && style.ltr === key.ltr;
         if ((it.link || null) !== curLink) { if (curLink) endLink(); else flush(); curLink = it.link || null; style = key; }
         else if (!same) { flush(); style = key; }
