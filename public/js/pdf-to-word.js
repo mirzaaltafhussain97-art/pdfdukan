@@ -147,6 +147,9 @@
   }
   function mapFont(n, fam) {
     var t = n.toLowerCase();
+    // Urdu / Arabic fonts keep their own name (people who write in them have them installed)
+    if (/jameel|noori/.test(t)) return 'Jameel Noori Nastaleeq';
+    if (/nasta|naskh|nafees|alvi|bombay|mehr|faiz|urdu|arabic|traditionalarabic|scheherazade|lateef|amiri/.test(t)) return n.replace(/[-_,](regular|normal)$/i, '');
     if (/times|tinos|liberationserif|nimbusrom/.test(t)) return 'Times New Roman';
     if (/arial|helvetica|arimo|liberationsans|nimbussan/.test(t)) return 'Arial';
     if (/calibri|carlito/.test(t)) return 'Calibri';
@@ -182,16 +185,16 @@
     var O = window.pdfjsLib.OPS, ctm = [1, 0, 0, 1, 0, 0], st = [], fill = [0, 0, 0], stroke = [0, 0, 0], lw = 1, trMode = 0;
     var glyphColors = [], paths = [], rules = [], cur = null;
     function pt(x, y) { return vp.convertToViewportPoint(ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]); }
-    var last = null;
+    var last = null, clipB = null;
     function add(q) { if (!cur) cur = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, curves: 0, segs: 0, rects: 0, diag: 0, parts: [] }; cur.x0 = Math.min(cur.x0, q[0]); cur.x1 = Math.max(cur.x1, q[0]); cur.y0 = Math.min(cur.y0, q[1]); cur.y1 = Math.max(cur.y1, q[1]); }
     var n = list.fnArray.length;
     for (var i = 0; i < n; i++) {
       var fn = list.fnArray[i], a = list.argsArray[i];
-      if (fn === O.save) st.push([ctm.slice(), fill, stroke, lw]);
-      else if (fn === O.restore) { var r = st.pop(); if (r) { ctm = r[0]; fill = r[1]; stroke = r[2]; lw = r[3]; } }
+      if (fn === O.save) st.push([ctm.slice(), fill, stroke, lw, clipB]);
+      else if (fn === O.restore) { var r = st.pop(); if (r) { ctm = r[0]; fill = r[1]; stroke = r[2]; lw = r[3]; clipB = r[4]; } }
       else if (fn === O.transform) ctm = mul(ctm, a);
-      else if (fn === O.paintFormXObjectBegin) { st.push([ctm.slice(), fill, stroke, lw]); if (a && a[0]) ctm = mul(ctm, a[0]); }
-      else if (fn === O.paintFormXObjectEnd) { var r2 = st.pop(); if (r2) { ctm = r2[0]; fill = r2[1]; stroke = r2[2]; lw = r2[3]; } }
+      else if (fn === O.paintFormXObjectBegin) { st.push([ctm.slice(), fill, stroke, lw, clipB]); if (a && a[0]) ctm = mul(ctm, a[0]); }
+      else if (fn === O.paintFormXObjectEnd) { var r2 = st.pop(); if (r2) { ctm = r2[0]; fill = r2[1]; stroke = r2[2]; lw = r2[3]; clipB = r2[4]; } }
       else if (fn === O.setFillRGBColor) fill = [a[0], a[1], a[2]];
       else if (fn === O.setStrokeRGBColor) stroke = [a[0], a[1], a[2]];
       else if (fn === O.setLineWidth) lw = a[0];
@@ -211,13 +214,33 @@
           else if (op === O.curveTo2 || op === O.curveTo3) { add(pt(co[j], co[j + 1])); add(pt(co[j + 2], co[j + 3])); j += 4; cur.curves++; }
         }
       }
-      else if (fn === O.endPath || fn === O.clip || fn === O.eoClip) { if (fn === O.endPath) cur = null; }
+      else if (fn === O.endPath || fn === O.clip || fn === O.eoClip) {
+        // keep the clip box: a full rectangle painted through a thin clip is only that thin strip (CSS borders)
+        if ((fn === O.clip || fn === O.eoClip) && cur) { var cb = { x0: cur.x0, y0: cur.y0, x1: cur.x1, y1: cur.y1 }; clipB = clipB ? { x0: Math.max(clipB.x0, cb.x0), y0: Math.max(clipB.y0, cb.y0), x1: Math.min(clipB.x1, cb.x1), y1: Math.min(clipB.y1, cb.y1) } : cb; }
+        if (fn === O.endPath) cur = null;
+      }
       else if (fn >= O.stroke && fn <= O.closeEOFillStroke) {
         if (cur) {
           var doF = fn >= O.fill, doS = fn === O.stroke || fn === O.closeStroke || fn >= O.fillStroke;
           var sc = Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])) * vp.scale;
           cur.fill = doF ? hex(fill) : null; cur.stroke = doS ? hex(stroke) : null; cur.lw = Math.max(0.25, lw * sc);
           cur.rectOnly = cur.rects > 0 && !cur.segs && !cur.curves;
+          if (clipB) {
+            var cx0 = Math.max(cur.x0, clipB.x0), cy0 = Math.max(cur.y0, clipB.y0), cx1 = Math.min(cur.x1, clipB.x1), cy1 = Math.min(cur.y1, clipB.y1);
+            if (cx1 < cx0 - 0.01 || cy1 < cy0 - 0.01) { cur = null; continue; }   // (a line has no height or width)
+            if (cx0 > cur.x0 + 0.3 || cy0 > cur.y0 + 0.3 || cx1 < cur.x1 - 0.3 || cy1 < cur.y1 - 0.3) {
+              cur.x0 = cx0; cur.y0 = cy0; cur.x1 = cx1; cur.y1 = cy1;
+              // clip each straight piece to the clip box (a piece outside it is not drawn)
+              cur.parts = cur.parts.map(function (P) {
+                var a0 = Math.max(Math.min(P[1], P[3]), cx0), a1 = Math.min(Math.max(P[1], P[3]), cx1), b0 = Math.max(Math.min(P[2], P[4]), cy0), b1 = Math.min(Math.max(P[2], P[4]), cy1);
+                if (a1 < a0 - 0.01 || b1 < b0 - 0.01) return null;
+                if (P[0] === 'r') return ['r', a0, b0, a1, b1];
+                if (Math.abs(P[1] - P[3]) > 0.5 && Math.abs(P[2] - P[4]) > 0.5) return null;   // a slanted piece can't be clipped this simply
+                return ['l', a0, b0, a1, b1];
+              }).filter(Boolean);
+              cur.clipped = true;
+            }
+          }
           paths.push(cur);
           // straight rules (table borders): stroked lines and box edges, thin filled bars
           var rcol = doS ? cur.stroke : cur.fill;
@@ -354,9 +377,51 @@
     return cl;
   }
 
+  /* Word's Nastaleeq exports (Jameel Noori and similar) draw each word as
+     ligature glyphs from left to right, so the text layer reads the glyphs
+     back to front ("ویسن" for "یونس" = [نس][یو]). The glyphs themselves are
+     right: putting them in reverse order gives the real word. */
+  function nastaleeqFix(opl, items, fonts) {
+    var O = window.pdfjsLib.OPS, font = null, q = [];
+    for (var i = 0; i < opl.fnArray.length; i++) {
+      var fn = opl.fnArray[i];
+      if (fn === O.setFont) font = opl.argsArray[i][0];
+      else if ((fn === O.showText || fn === O.showSpacedText) && fonts[font])
+        (opl.argsArray[i][0] || []).forEach(function (g) { if (g && typeof g === 'object') { var u = String(g.unicode || ''); q.push({ u: u, sp: !u.trim(), f: font }); } });
+    }
+    var LTR = /^[0-9A-Za-z.,\/\-%:+()]+$/;
+    function word(units) {
+      var runs = []; units.forEach(function (u) { var ltr = LTR.test(u), L = runs[runs.length - 1]; if (ltr && L && L.ltr) L.s += u; else runs.push({ s: u, ltr: ltr }); });
+      return runs.reverse().map(function (r) { return r.s; }).join('');
+    }
+    var k = 0, out = [];
+    for (var t = 0; t < items.length; t++) {
+      var it = items[t]; if (!fonts[it.fontName]) continue;
+      var need = it.str.replace(/\s/g, '').length;
+      while (k < q.length && q[k].sp) k++;
+      if (!need) continue;
+      var got = 0, words = [], cur = [];
+      while (k < q.length && got < need) { var g = q[k++]; if (g.sp) { if (cur.length) { words.push(cur); cur = []; } continue; } cur.push(g.u); got += g.u.replace(/\s/g, '').length; }
+      if (cur.length) words.push(cur);
+      if (got !== need) return false;                         // out of step: leave the page as it was
+      out.push([it, words.map(word).reverse().join(' ')]);
+    }
+    out.forEach(function (p) { p[0].str = p[1]; });
+    return true;
+  }
+  // the name pdf.js gave the PDF's own (embedded) font in this browser, so text can be measured in it
+  function loadedFont(page, name) {
+    try { if (!page.commonObjs.has(name)) return null; var f = page.commonObjs.get(name); return f && f.loadedName && !f.missingFile && !f.isType3Font ? f.loadedName : null; } catch (e) { return null; }
+  }
   async function readTextPage(page, vp, opts) {
     var tc = await page.getTextContent();
     var opl = null; try { opl = await page.getOperatorList(); } catch (e) { }   // also loads fonts (bold / italic / names)
+    var nastFont = {}, nastFailed = false;
+    tc.items.forEach(function (it) { try { if (!(it.fontName in nastFont)) nastFont[it.fontName] = page.commonObjs.has(it.fontName) && /nasta|jameel|noori/i.test(String(page.commonObjs.get(it.fontName).name || '')); } catch (e) { nastFont[it.fontName] = false; } });
+    if (opl && Object.keys(nastFont).some(function (k) { return nastFont[k]; })) {
+      var fixedOk = false; try { fixedOk = nastaleeqFix(opl, tc.items, nastFont); } catch (e) { fixedOk = false; }
+      var nastFailed = !fixedOk;   // could not line the glyphs up: read the page with OCR instead
+    }
     var gfx = null; try { gfx = opl ? analyzeGraphics(opl, vp) : null; } catch (e) { gfx = null; }
     var gi = 0;
     var links = [];
@@ -380,15 +445,23 @@
       // Symbol / Wingdings bullets come out as private-use characters (Word's
       // own bullets are U+F0B7): turn them into real bullet signs so they become a Word list
       if (/[\uF000-\uF0FF]/.test(it.str)) it = Object.assign({}, it, { str: it.str.replace(/[\uF000-\uF0FF]/g, function (c) { return SYM_PUA[c.charCodeAt(0) - 0xF000] || '•'; }) });
-      var o = { str: it.str, x0: t[4], x1: t[4] + w, y: t[5], size: sz, bold: f.bold, italic: f.italic, family: f.family, link: null, color: null, fontName: it.fontName };
+      var o = { str: it.str, x0: t[4], x1: t[4] + w, y: t[5], size: sz, bold: f.bold, italic: f.italic, family: f.family, link: null, color: null, fontName: it.fontName, lf: loadedFont(page, it.fontName) };
       var nch = it.str.replace(/\s/g, '').length;
       if (gfx && nch && gi < gfx.glyphColors.length) { var ccol = gfx.glyphColors[gi]; if (!isBlack(ccol)) o.color = ccol; }
       gi += nch;
-      if (Math.abs(t[1]) > Math.abs(t[0]) * 0.2 || Math.abs(t[2]) > Math.abs(t[3]) * 0.2) { rotated.push(o); return; }
+      // turned text has both b and c; a slant alone (c only) is a synthetic italic, not a rotation
+      if (Math.abs(t[1]) > Math.abs(t[0]) * 0.2) { rotated.push(o); return; }
+      if (Math.abs(t[2]) > Math.abs(t[3]) * 0.08) o.italic = true;
       if (!o.str.trim()) { o.space = true; }
       var cx = (o.x0 + o.x1) / 2, cy = o.y - sz * 0.3;
       for (var k = 0; k < links.length; k++) { var L = links[k]; if (cx >= L.x0 && cx <= L.x1 && cy >= L.y0 - 2 && cy <= L.y1 + 2) { o.link = L.url; break; } }
       items.push(o);
+    });
+    // a real space glyph between two words (tight Nastaleeq spacing hides the gap): remember it on both sides
+    var sps = items.filter(function (o) { return o.space; });
+    if (sps.length) items.forEach(function (o) {
+      if (o.space) return;
+      sps.forEach(function (sp) { if (Math.abs(sp.y - o.y) > o.size * 0.3) return; if (Math.abs(sp.x0 - o.x1) < 0.6) o.spR = sp.x1; if (Math.abs(sp.x1 - o.x0) < 0.6) o.spL = sp.x0; });
     });
     // highlighted text: a small coloured box behind it
     if (gfx) gfx.paths.forEach(function (q) {
@@ -397,8 +470,8 @@
     });
     var drawings = gfx ? findDrawings(gfx, items) : [];
     // Urdu Nastaleeq fonts (Jameel Noori, InPage exports) store letters in a broken order: the text layer can't be trusted
-    var badUrdu = false;
-    tc.items.forEach(function (it) { try { if (!badUrdu && page.commonObjs.has(it.fontName) && /nasta|jameel|noori|inpage/i.test(String(page.commonObjs.get(it.fontName).name || '')) && RTL_CHARS.test(it.str)) badUrdu = true; } catch (e) { } });
+    var badUrdu = typeof nastFailed !== 'undefined' && nastFailed;
+    tc.items.forEach(function (it) { try { if (!badUrdu && page.commonObjs.has(it.fontName) && /inpage/i.test(String(page.commonObjs.get(it.fontName).name || '')) && RTL_CHARS.test(it.str)) badUrdu = true; } catch (e) { } });
     var text = items.map(function (o) { return o.str; }).join('');
     return { badUrdu: badUrdu, gfx: gfx, drawings: drawings, items: items, rotated: rotated, chars: text.replace(/\s/g, '').length, garbled: garbled(text), cover: await imageCover(page, vp) };
   }
@@ -418,6 +491,124 @@
       }
     }
     return Math.min(1, best);
+  }
+
+  // where the page's pictures are (page points), for keeping boxes around photos as they are
+  async function imageBoxes(page, vp) {
+    var OPS = window.pdfjsLib.OPS, list, out = [];
+    try { list = await page.getOperatorList(); } catch (e) { return out; }
+    var ctm = [1, 0, 0, 1, 0, 0], stack = [];
+    for (var i = 0; i < list.fnArray.length; i++) {
+      var fn = list.fnArray[i];
+      if (fn === OPS.save) stack.push(ctm.slice());
+      else if (fn === OPS.restore) { if (stack.length) ctm = stack.pop(); }
+      else if (fn === OPS.transform) ctm = mul(ctm, list.argsArray[i]);
+      else if (fn === OPS.paintImageXObject || fn === OPS.paintJpegXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageMaskXObject) {
+        var ps = [[0, 0], [1, 0], [0, 1], [1, 1]].map(function (p) { return vp.convertToViewportPoint(ctm[0] * p[0] + ctm[2] * p[1] + ctm[4], ctm[1] * p[0] + ctm[3] * p[1] + ctm[5]); });
+        out.push({ x0: Math.min.apply(null, ps.map(function (p) { return p[0]; })), x1: Math.max.apply(null, ps.map(function (p) { return p[0]; })), y0: Math.min.apply(null, ps.map(function (p) { return p[1]; })), y1: Math.max.apply(null, ps.map(function (p) { return p[1]; })) });
+      }
+    }
+    return out;
+  }
+
+  /* Boxes and bordered tables that can become real Word boxes (a shaded,
+     bordered table cell that grows with its text) instead of staying in the
+     page picture behind the text. A box is converted only when everything
+     drawn inside it is something Word redraws itself (other converted boxes,
+     its accent bar, a converted table); otherwise it stays in the picture. */
+  function editableShapes(g, items, imgs, W, H) {
+    if (!g) return { boxes: [], tables: [], dots: [] };
+    var P = g.paths, A = W * H;
+    // small round or square marks just left of a line of text are list bullets: they become a "•" in the text
+    var dots = [];
+    P.forEach(function (q, i) {
+      var w = q.x1 - q.x0, h = q.y1 - q.y0, col = q.fill || q.stroke;
+      if (!col || w < 1 || h < 1 || w > 7 || h > 7 || Math.abs(w - h) > Math.max(w, h) * 0.35) return;
+      var line = items.filter(function (o) { return !o.space && o.x0 > q.x1 - 0.5 && o.x0 - q.x1 < o.size * 2.2 && (q.y0 + q.y1) / 2 > o.y - o.size * 0.85 && (q.y0 + q.y1) / 2 < o.y + 0.5; });
+      if (!line.length) return;
+      var t = line.reduce(function (a, b) { return a.x0 < b.x0 ? a : b; });
+      if (items.some(function (o) { return !o.space && o !== t && o.x1 > q.x0 - o.size * 1.5 && o.x1 <= q.x0 + 0.5 && Math.abs(o.y - t.y) < t.size * 0.5; })) return;   // text right before it: not a bullet
+      dots.push({ x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, path: i, ref: t, color: col, round: !q.rectOnly });
+    });
+    var rt0 = ruledTables(g, items); 
+    var tables = rt0.filter(function (t) { return !imgs.some(function (m) { return overlap(m, { x0: t.x0, x1: t.x1, y0: t.top, y1: t.rowY[t.rowY.length - 1][1] }, -1); }); });
+    tables.forEach(function (t) { t.y0 = t.top; t.y1 = t.rowY[t.rowY.length - 1][1]; });
+    var cand = [];
+    P.forEach(function (q, i) {
+      var w = q.x1 - q.x0, h = q.y1 - q.y0;
+      if (w < 30 || h < 12 || w * h > A * 0.8) return;
+      var shape = q.rectOnly || (q.curves && q.curves <= 16 && q.segs <= 8 && q.diag <= 4);   // rounded corners too
+      if (!shape) return;
+      // very light tints (F8FAFC card backgrounds) are real fills here; only pure white is none
+      var pureW = function (h) { return /^f[ef]f[ef]f[ef]$/i.test(h); };
+      var fill = q.fill && !pureW(q.fill) ? q.fill : null, stroke = q.stroke && !pureW(q.stroke) ? q.stroke : null;
+      if (!fill && !stroke) return;
+      var same = cand.find(function (c) { return Math.abs(c.x0 - q.x0) < 1.5 && Math.abs(c.x1 - q.x1) < 1.5 && Math.abs(c.y0 - q.y0) < 1.5 && Math.abs(c.y1 - q.y1) < 1.5; });
+      if (same) { same.fill = same.fill || fill; same.stroke = same.stroke || stroke; same.lw = stroke ? q.lw : same.lw; same.paths.push(i); return; }
+      cand.push({ x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, fill: fill, stroke: stroke, lw: stroke ? q.lw : 0, paths: [i], round: !q.rectOnly });
+    });
+    // a slightly larger filled box right behind another one is its border line
+    cand = cand.filter(function (d) {
+      var c = cand.find(function (c) { return c !== d && d.fill && c.x0 >= d.x0 - 0.2 && c.x1 <= d.x1 + 0.2 && c.y0 >= d.y0 - 0.2 && c.y1 <= d.y1 + 0.2 && Math.max(c.x0 - d.x0, d.x1 - c.x1, c.y0 - d.y0, d.y1 - c.y1) < 2.2 && (c.x1 - c.x0) * (c.y1 - c.y0) < (d.x1 - d.x0) * (d.y1 - d.y0); });
+      if (!c) return true;
+      // each side where the back box shows becomes a border of that width (a coloured left edge is an accent bar)
+      c.sides = c.sides || {}; var off = { left: c.x0 - d.x0, right: d.x1 - c.x1, top: c.y0 - d.y0, bottom: d.y1 - c.y1 };
+      Object.keys(off).forEach(function (k) { if (off[k] > 0.3) c.sides[k] = { color: d.fill, w: off[k] }; });
+      c.x0 = d.x0; c.x1 = d.x1; c.y0 = d.y0; c.y1 = d.y1; c.paths = c.paths.concat(d.paths); return false;
+    });
+    // thin strips along a box's edges are its borders (a wide coloured left one is an accent bar)
+    P.forEach(function (q, i) {
+      var w = q.x1 - q.x0, h = q.y1 - q.y0, col = q.fill || q.stroke;
+      if (!col || (w > 6.5 && h > 6.5)) return;
+      cand.forEach(function (c) {
+        if (q.x0 < c.x0 - 2.5 || q.x1 > c.x1 + 2.5 || q.y0 < c.y0 - 2.5 || q.y1 > c.y1 + 2.5) return;
+        var side = null, cw = c.x1 - c.x0, ch = c.y1 - c.y0;
+        if (w <= 6.5 && h > ch * 0.6) side = Math.abs(q.x0 - c.x0) < 2.5 ? 'left' : Math.abs(q.x1 - c.x1) < 2.5 ? 'right' : null;
+        else if (h <= 6.5 && w > cw * 0.6) side = Math.abs(q.y0 - c.y0) < 2.5 ? 'top' : Math.abs(q.y1 - c.y1) < 2.5 ? 'bottom' : null;
+        if (!side) return;
+        c.sides = c.sides || {}; var sw = side === 'left' || side === 'right' ? w : h;
+        if (!c.sides[side] || sw >= c.sides[side].w) c.sides[side] = { color: col, w: q.stroke && !q.fill ? Math.max(0.5, q.lw) : sw };
+        c.paths.push(i);
+      });
+    });
+    cand = cand.filter(function (c) {
+      if (imgs.some(function (m) { return overlap(m, c, -1); })) return false;
+      // cell shading of a converted table is drawn by the table itself
+      if (tables.some(function (t) { return c.x0 >= t.x0 - 2 && c.x1 <= t.x1 + 2 && c.y0 >= t.y0 - 2 && c.y1 <= t.y1 + 2; })) return false;
+      return items.some(function (o) { return !o.space && inBox((o.x0 + o.x1) / 2, o.y - o.size * 0.35, c); });
+    });
+    // partial overlaps are not nesting: drop both sides' smaller one
+    cand = cand.filter(function (c) { return !cand.some(function (d) { return d !== c && overlap(c, d, -1) && !(inBox(c.x0, c.y0, d, 0.5) && inBox(c.x1, c.y1, d, 0.5)) && !(inBox(d.x0, d.y0, c, 0.5) && inBox(d.x1, d.y1, c, 0.5)) && (c.x1 - c.x0) * (c.y1 - c.y0) < (d.x1 - d.x0) * (d.y1 - d.y0); }); });
+    var inside = function (q, c) { return q.x0 >= c.x0 - 0.5 && q.x1 <= c.x1 + 0.5 && q.y0 >= c.y0 - 0.5 && q.y1 <= c.y1 + 0.5; };
+    // innermost first: a box is kept as Word only if all graphics inside are handled
+    cand.sort(function (a, b) { return (a.x1 - a.x0) * (a.y1 - a.y0) - (b.x1 - b.x0) * (b.y1 - b.y0); });
+    var ok = [];
+    cand.forEach(function (c) {
+      var handled = new Set(c.paths);
+      ok.forEach(function (d) { if (inside(d, c)) d.paths.forEach(function (i) { handled.add(i); }); });
+      var bad = P.some(function (q, i) {
+        if (handled.has(i) || !inside(q, c)) return false;
+        if (dots.some(function (d) { return d.path === i; })) return false;
+        // a text underline (a thin line just under a word) comes back with the text
+        if (q.y1 - q.y0 < 2 && items.some(function (o) { return !o.space && q.y0 >= o.y - 1 && q.y0 <= o.y + o.size * 0.35 && q.x0 >= o.x0 - 2 && q.x1 <= o.x1 + 2 + (o.x1 - o.x0); })) return false;
+        if (tables.some(function (t) { return q.x0 >= t.x0 - 2 && q.x1 <= t.x1 + 2 && q.y0 >= t.y0 - 2 && q.y1 <= t.y1 + 2; })) return false;
+        return true;
+      });
+      // a box inside a box that stays in the picture would be painted over: only nest in converted ones
+      if (!bad) ok.push(c);
+    });
+    // a converted box must not sit inside a box that stays in the picture
+    ok = ok.filter(function (c) { return !cand.some(function (d) { return d !== c && ok.indexOf(d) < 0 && inside(c, d); }); });
+    tables = tables.filter(function (t) { return !cand.some(function (d) { return ok.indexOf(d) < 0 && t.x0 >= d.x0 - 1 && t.x1 <= d.x1 + 1 && t.y0 >= d.y0 - 1 && t.y1 <= d.y1 + 1; }); });
+    var dotP = new Set(dots.map(function (d) { return d.path; }));
+    ok.forEach(function (c) { c.paths = c.paths.filter(function (i) { return true; }); });
+    return { boxes: ok, tables: tables, dots: dots };
+  }
+  // paint the converted boxes and tables out of the page picture (Word draws them now)
+  function paintOut(c, shapes, sc) {
+    var x = c.getContext('2d'); x.fillStyle = '#ffffff';
+    (shapes.dots || []).forEach(function (b) { x.fillRect(Math.floor((b.x0 - 0.8) * sc), Math.floor((b.y0 - 0.8) * sc), Math.ceil((b.x1 - b.x0 + 1.6) * sc), Math.ceil((b.y1 - b.y0 + 1.6) * sc)); });
+    shapes.boxes.concat(shapes.tables).forEach(function (b) { x.fillRect(Math.floor((b.x0 - 1.2) * sc), Math.floor((b.y0 - 1.2) * sc), Math.ceil((b.x1 - b.x0 + 2.4) * sc), Math.ceil((b.y1 - b.y0 + 2.4) * sc)); });
   }
 
   /* group items into fragments: same baseline, no big horizontal gap */
@@ -992,7 +1183,9 @@
         var pg = { n: pn, w: vp.width, h: vp.height, blocks: [], ocr: false, items: tp.items, allItems: tp.items, rotated: tp.rotated };
         pg.designed = designedPage(tp, vp);
         if (window.PD_DEBUG) console.log('P2WPAGE', pn, JSON.stringify(pg.designed));
-        var pgEx = exact || (auto && !needOcr && pg.designed.yes); pg.exact = pgEx;
+        // Automatic keeps every text page's look: the page picture (boxes, colours,
+        // photos) sits behind and the text is editable Word flow on top
+        var pgEx = exact || (auto && !needOcr); pg.exact = pgEx;
         if (needOcr && ocrCount >= MAX_OCR_PAGES) { ocrSkipped.push(pn); needOcr = false; }
         if (needOcr) {
           progress(st.pct, 'Reading scanned page ' + pn + ' with OCR (' + (i + 1) + ' of ' + r.list.length + ')…');
@@ -1010,7 +1203,11 @@
           pg.items = pg.items.filter(function (o) { return !regs.some(function (d) { return inBox((o.x0 + o.x1) / 2, o.y - o.size * 0.35, d); }); });
         }
         if (withImages && !pgEx) { var imgs = await readImages(page, vp, pg.ocr, regs); pg.images = imgs.concat(drawn); hasImg = pg.images.length > 0; }
-        if (pgEx && !pg.ocr) { var bgc = await renderPage(page, 2, true); eraseDrawnText(bgc, page, vp, pg.items, 2); pg.bg = await canvasJpeg(bgc, 1700); bgc.width = bgc.height = 0; }
+        if (pgEx && !pg.ocr) {
+          var bgc = await renderPage(page, 2, true); eraseDrawnText(bgc, page, vp, pg.items, 2);
+          if (auto) { try { pg.shapes = editableShapes(tp.gfx, tp.items, await imageBoxes(page, vp), vp.width, vp.height); paintOut(bgc, pg.shapes, 2); } catch (e) { pg.shapes = null; } }
+          pg.bg = await canvasJpeg(bgc, 1700); bgc.width = bgc.height = 0;
+        }
         pages.push(pg);
         page.cleanup();
       }
@@ -1207,6 +1404,7 @@
       }
     })();
     function hfXml(tag, hf) {
+      if (hf.custom) return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:' + tag + ' xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + hf.custom + '</w:' + tag + '>';
       var sz = Math.max(12, Math.round(hf.size * 2)), rp = '<w:rPr><w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/></w:rPr>';
       var r = function (t) { return t ? '<w:r>' + rp + '<w:t xml:space="preserve">' + escXml(t) + '</w:t></w:r>' : ''; };
       var m = hf.text.match(/\d+/g), body;
@@ -1218,8 +1416,50 @@
     }
     // designed pages built as editable flow (auto mode): content is placed from
     // the page corner, so use small page margins
-    var edFlow = !o.exact && o.pages.length && o.pages.every(function (pg) { return pg.exact && !pg.ocr; });
-    if (edFlow) { ML = MR = 18; MT = 18; MB = 14; }
+    var edFlow = !o.exact && o.pages.some(function (pg) { return pg.exact && !pg.ocr; });
+    if (edFlow) { ML = MR = 6; MT = 0; MB = 0; }
+    /* A line repeated at the bottom of (nearly) every page, like "Generated on … Page 2 of 17",
+       becomes the Word footer with live page numbers: it stays at the bottom when the text
+       above grows, instead of being pushed onto a page of its own. */
+    if (edFlow) (function () {
+      var eds = o.pages.filter(function (pg) { return pg.exact && !pg.ocr; });
+      if (eds.length < 2 || eds.length < o.pages.length) return;
+      var lineOf = function (pg) {
+        var its = pg.items.filter(function (q) { return !q.space && q.y > pg.h * 0.92; });
+        if (!its.length) return null;
+        var yb = Math.max.apply(null, its.map(function (q) { return q.y; }));
+        its = its.filter(function (q) { return Math.abs(q.y - yb) < q.size * 0.6; }).sort(function (a, b) { return a.x0 - b.x0; });
+        return { its: its, key: its.map(function (q) { return q.str; }).join(' ').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim() };
+      };
+      var L = eds.map(lineOf), cnt = {};
+      L.forEach(function (l) { if (l) cnt[l.key] = (cnt[l.key] || 0) + 1; });
+      var best = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0];
+      if (!best || cnt[best] < Math.max(2, Math.ceil(eds.length * 0.9))) return;
+      var refI = L.findIndex(function (l, i) { return l && l.key === best && i > 0; }); if (refI < 0) refI = L.findIndex(function (l) { return l && l.key === best; });
+      var ref = L[refI], rp = eds[refI], total = String(o.pages.length), pno = String(rp.n);
+      eds.forEach(function (pg, i) { if (L[i] && L[i].key === best) { var drop = new Set(L[i].its); pg.items = pg.items.filter(function (q) { return !drop.has(q); }); } });
+      // pieces of the line (gaps between them become tab stops)
+      var pieces = [], cur = null;
+      ref.its.forEach(function (q) { if (cur && q.x0 - cur.x1 < q.size * 1.5) { cur.its.push(q); cur.x1 = q.x1; } else { cur = { x0: q.x0, x1: q.x1, its: [q] }; pieces.push(cur); } });
+      var size = ref.its[0].size, tabs = '', inner = '';
+      var fld = function (code, val, rpx) { return '<w:r>' + rpx + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + rpx + '<w:instrText xml:space="preserve"> ' + code + ' </w:instrText></w:r><w:r>' + rpx + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + rpx + '<w:t>' + val + '</w:t></w:r><w:r>' + rpx + '<w:fldChar w:fldCharType="end"/></w:r>'; };
+      pieces.forEach(function (pc, k) {
+        if (k) { tabs += '<w:tab w:val="left" w:pos="' + tw(pc.x0 - ML) + '"/>'; inner += '<w:r><w:tab/></w:r>'; }
+        pc.its.forEach(function (q, j) {
+          var rpx = '<w:rPr>' + (q.family ? '<w:rFonts w:ascii="' + q.family + '" w:hAnsi="' + q.family + '" w:cs="' + q.family + '"/>' : '') + (q.bold ? '<w:b/>' : '') + (q.color ? '<w:color w:val="' + q.color + '"/>' : '') + '<w:sz w:val="' + Math.round(q.size * 2) + '"/><w:szCs w:val="' + Math.round(q.size * 2) + '"/></w:rPr>';
+          var t = (j && q.x0 - pc.its[j - 1].x1 > q.size * 0.15 ? ' ' : '') + q.str;
+          // the page number and the page count become fields
+          var m = t.match(new RegExp('^(.*?\\D|)(' + pno + ')(\\D+)(' + total + ')(\\D*)$')) || t.match(new RegExp('^(.*?\\D|)(' + pno + ')()()(\\D*)$'));
+          if (m && /page|صفحہ|\bof\b|\/|#/i.test(pc.its.map(function (x) { return x.str; }).join(' ') + t)) {
+            var r = function (x) { return x ? '<w:r>' + rpx + '<w:t xml:space="preserve">' + escXml(x) + '</w:t></w:r>' : ''; };
+            inner += r(m[1]) + fld('PAGE', pno, rpx) + (m[4] ? r(m[3]) + fld('NUMPAGES', total, rpx) : '') + r(m[5]);
+          } else inner += '<w:r>' + rpx + '<w:t xml:space="preserve">' + escXml(t) + '</w:t></w:r>';
+        });
+      });
+      var lh = size * 1.25, ybase = ref.its[0].y;
+      runHF.foot = { custom: '<w:p><w:pPr>' + (tabs ? '<w:tabs>' + tabs + '</w:tabs>' : '') + '<w:spacing w:before="0" w:after="0" w:line="' + tw(lh) + '" w:lineRule="exact"/><w:ind w:left="' + tw(Math.max(0, pieces[0].x0 - ML)) + '" w:right="0"/></w:pPr>' + inner + '</w:p>',
+        dist: Math.max(2, rp.h - (ybase + size * 0.22) - 0), y: ybase, size: size };
+    })();
     var contentW = first.w - ML - MR;
     var bodyHalf = Math.max(12, Math.min(48, Math.round(o.body * 2)));
     var rtlDoc = RTL_LANG.test(o.lang);
@@ -1256,7 +1496,9 @@
       function endLink() { if (curLink) { flush(); xml += link(curLink, linkXml); linkXml = ''; curLink = null; } }
       items.forEach(function (it, i) {
         var s = it.str;
-        if (i > 0) { var p = items[i - 1]; if (Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.15 * Math.min(it.size, p.size) && !/\s$/.test(plain) && !/^\s/.test(s)) s = ' ' + s; }
+        if (i > 0) { var p = items[i - 1]; // a space glyph that really sits in the gap between the two (not one overlapping a neighbour)
+          var spc = it.x0 >= p.x1 - 1 && (p.spR !== undefined && p.spR <= it.x0 + 0.6 || it.spL !== undefined && it.spL >= p.x1 - 0.6) || it.x1 <= p.x0 + 1 && (p.spL !== undefined && p.spL >= it.x1 - 0.6 || it.spR !== undefined && it.spR <= p.x0 + 0.6);
+          if ((spc || Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.15 * Math.min(it.size, p.size)) && !/\s$/.test(plain) && !/^\s/.test(s)) s = ' ' + s; }
         var key = { color: it.color || null, hl: it.hl || null, family: it.family, bold: it.bold, italic: it.italic, size: isHead ? it.size : (Math.abs(it.size - o.body) < 0.6 ? 0 : it.size) };
         var same = style && style.color === key.color && style.hl === key.hl && style.family === key.family && style.bold === key.bold && style.italic === key.italic && Math.abs((style.size || 0) - (key.size || 0)) < 0.6;
         if ((it.link || null) !== curLink) { if (curLink) endLink(); else flush(); curLink = it.link || null; style = key; }
@@ -1424,7 +1666,7 @@
             if (Aw < 0.35 * pg.w || /[:]\s*$/.test(Astr) || RTL_CHARS.test(Astr)) break;
             var B = fr0.find(function (c) {
               if (used.has(c)) return false; var dy = c.y - A.y, cw = c.x1 - c.x0;
-              return dy > A.size * 0.9 && dy < A.size * 1.9 && Math.abs(c.x0 - g[0].x0) < Math.max(3, A.size * 0.3) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.8 * cw && !BULLET.test(fragStr(c)) && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x1 <= c.x0 + 1 && o.x1 > c.x0 - c.size * 2.5; }) && !(pg.gfx && pg.gfx.paths.some(function (q) { var w = q.x1 - q.x0, h = q.y1 - q.y0; return w < c.size && h < c.size && w > 0.8 && q.x1 <= c.x0 + 1 && q.x1 > c.x0 - c.size * 2.5 && q.y1 > c.y - c.size * 1.1 && q.y0 < c.y + 1; })) && (g.length < 2 || Math.abs(dy - (g[1].y - g[0].y)) < A.size * 0.25);
+              return dy > A.size * 0.9 && dy < A.size * 1.9 && Math.abs(c.x0 - g[0].x0) < Math.max(3, A.size * 0.3) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.8 * cw && !BULLET.test(fragStr(c)) && !/^\s*(\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)]\s*$/.test(fragStr(c)) && !/^\s*(\d{1,2}|[a-hA-H]|[ivx]{1,4})[.)](\s|[A-Z("'])/.test(fragStr(c)) && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x0 >= c.x1 - 1; }) && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x1 <= c.x0 + 1 && o.x1 > c.x0 - c.size * 2.5; }) && !(pg.gfx && pg.gfx.paths.some(function (q) { var w = q.x1 - q.x0, h = q.y1 - q.y0; return w < c.size && h < c.size && w > 0.8 && q.x1 <= c.x0 + 1 && q.x1 > c.x0 - c.size * 2.5 && q.y1 > c.y - c.size * 1.1 && q.y0 < c.y + 1; })) && (g.length < 2 || Math.abs(dy - (g[1].y - g[0].y)) < A.size * 0.25);
             });
             if (!B) break; used.add(B); g.push(B); A = B;
           }
@@ -1468,12 +1710,21 @@
        borderless table cells, blocks one under another are paragraphs with
        the PDF's spacing, so typing or pressing Enter pushes the rest down
        instead of running over the next box. */
-    function fitW(xml, its, wantPt) {
+    function fitW(xml, its, wantPt, maxPct) {
       if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
-      var have = 0;
-      its.forEach(function (it) { if (!it.str) return; measureCtx.font = (it.italic ? 'italic ' : '') + (it.bold ? 'bold ' : '') + '100px "' + (it.family || 'Arial') + '", Arial'; have += measureCtx.measureText(it.str).width / 100 * it.size; });
+      var have = 0, pdfW = 0, own = true;
+      its.forEach(function (it) {
+        if (!it.str) return;
+        measureCtx.font = (it.italic ? 'italic ' : '') + (it.bold ? 'bold ' : '') + '100px "' + (it.family || 'Arial') + '", Arial'; var a = measureCtx.measureText(it.str).width / 100 * it.size; have += a;
+        // the same text in the PDF's own font: the ratio says how much wider or narrower the Word font is
+        if (own && it.lf && document.fonts && document.fonts.check('100px "' + it.lf + '"')) { measureCtx.font = '100px "' + it.lf + '", serif'; pdfW += measureCtx.measureText(it.str).width / 100 * it.size; }
+        else if (/\S/.test(it.str)) own = false; else pdfW += a;
+      });
       if (!have || !wantPt) return xml;
-      var pct = Math.round(Math.max(60, Math.min(140, wantPt / have * 100)));
+      if (own && pdfW > 0) { wantPt = pdfW; maxPct = 140; }
+      // Nastaleeq fonts are often missing where this runs, so their width can't be measured: never squeeze them
+      if (its.some(function (it) { return /nasta|noori/i.test(it.family || ''); })) return xml;
+      var pct = Math.round(Math.max(60, Math.min(maxPct || 140, wantPt / have * 100)));
       if (Math.abs(pct - 100) < 3) return xml;
       var tag = '<w:w w:val="' + pct + '"/>';
       xml = xml.replace(/<w:r><w:t/g, '<w:r><w:rPr>' + tag + '</w:rPr><w:t').replace(/<w:r><w:tab/g, '<w:r><w:rPr>' + tag + '</w:rPr><w:tab');
@@ -1490,10 +1741,23 @@
         media.push({ name: name, blob: pg.bg });
         rels.push('<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + name + '"/>');
         var cx = emu(pg.w), cy = emu(pg.h), did = 100 + idx;
-        xml += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + did + '" name="Page ' + idx + '"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + did + '" name="' + name + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+        xml += '<w:p><w:pPr>' + (pg.n !== o.pages[0].n ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + did + '" name="Page ' + idx + '"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + did + '" name="' + name + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
       }
+      var shapes = pg.shapes || { boxes: [], tables: [], dots: [] }, tItems = new Set();
+      var dotItems = (shapes.dots || []).map(function (d) { var r = d.ref; return { str: d.round ? '•' : '▪', x0: d.x0, x1: d.x1, y: r.y, size: r.size, bold: false, italic: false, family: r.family, color: d.color === '000000' ? null : d.color, synth: true }; });
+      if (dotItems.length) pg.items = pg.items.concat(dotItems);
+      shapes.tables.forEach(function (t) { t.items.forEach(function (o) { tItems.add(o); }); if (!t.styled) { var bd = t.border; styleTable(t, pg.gfx); if (!t.border) t.border = bd; t.styled = true; } });
       // paragraph units (same grouping as the exact layout; justified word gaps stay inside a line)
-      var fr0 = buildFrags(pg.items, false), used = new Set(), groups = [];
+      var fr0 = buildFrags(pg.items.filter(function (o) { return !tItems.has(o); }), false), used = new Set(), groups = [];
+      // a list marker at the start of a line ("•", "1.") is its own piece, so the text after it can wrap under itself
+      fr0 = fr0.reduce(function (acc, f) {
+        var a0 = f.items[0], b0 = f.items[1], m = a0 && (a0.synth || /^\s*([•●▪■□◦‣∙·○◆►✓✔➢❖]|\d{1,3}[.)])\s*$/.test(a0.str));
+        if (m && b0 && b0.x0 - a0.x1 > a0.size * 0.15) {
+          var rest = f.items.slice(1), mk = { items: [a0], x0: a0.x0, x1: a0.x1, y: f.y, size: f.size, top: f.top }, tx = Object.assign({}, f, { items: rest, x0: rest[0].x0 });
+          acc.push(mk, tx);
+        } else acc.push(f);
+        return acc;
+      }, []);
       var fragStr = function (f) { return f.items.map(function (q) { return q.str; }).join(''); };
       fr0.forEach(function (f) {
         if (used.has(f)) return; used.add(f); var g = [f], A = f;
@@ -1502,7 +1766,7 @@
           if (Aw < 0.35 * pg.w * (g.length > 1 ? 0 : 1) && Aw < 0.2 * pg.w || /[:]\s*$/.test(Astr) || RTL_CHARS.test(Astr)) break;
           var B = fr0.find(function (c) {
             if (used.has(c)) return false; var dy = c.y - A.y, cw = c.x1 - c.x0;
-            return dy > A.size * 0.9 && dy < A.size * 1.9 && Math.abs(c.x0 - g[0].x0) < Math.max(3, A.size * 0.3) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.8 * cw && !BULLET.test(fragStr(c))
+            return dy > A.size * 0.9 && dy < A.size * 1.9 && Math.abs(c.x0 - g[0].x0) < Math.max(3, A.size * 0.3) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.8 * cw && !BULLET.test(fragStr(c)) && !/^\s*(\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)]\s*$/.test(fragStr(c)) && !/^\s*(\d{1,2}|[a-hA-H]|[ivx]{1,4})[.)](\s|[A-Z("'])/.test(fragStr(c)) && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x0 >= c.x1 - 1; })
               && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x1 <= c.x0 + 1 && o.x1 > c.x0 - c.size * 2.5; })
               && !(pg.gfx && pg.gfx.paths.some(function (q) { var w = q.x1 - q.x0, h = q.y1 - q.y0; return w < c.size && h < c.size && w > 0.8 && q.x1 <= c.x0 + 1 && q.x1 > c.x0 - c.size * 2.5 && q.y1 > c.y - c.size * 1.1 && q.y0 < c.y + 1; }))
               && (g.length < 2 || Math.abs(dy - (g[1].y - g[0].y)) < A.size * 0.25);
@@ -1517,6 +1781,10 @@
           var raw = fragStr(f);
           var r = (raw.match(RTL_CHARS) ? (raw.match(/[֐-ࣿיִ-﷿ﹰ-﻿]/g) || []).length : 0) > (raw.match(/[A-Za-z]/g) || []).length; rtl = rtl || r;
           var li = f.items.slice().sort(function (a, b) { return r ? b.x1 - a.x1 : a.x0 - b.x0; });
+          // in a right-to-left line, numbers and Latin words (and the - / , between them) still read left to right
+          if (r) { var outL = [], run = []; var isL = function (q) { return !RTL_CHARS.test(q.str) && /[0-9A-Za-z]/.test(q.str) || (run.length && /^[\s\-\/.,:%+()]+$/.test(q.str)); };
+            li.forEach(function (q) { if (isL(q)) run.push(q); else { while (run.length && !/[0-9A-Za-z]/.test(run[run.length - 1].str)) { var tail = run.pop(); if (run.length) { outL = outL.concat(run.reverse()); run = []; } outL.push(tail); } outL = outL.concat(run.reverse()); run = []; outL.push(q); } });
+            li = outL.concat(run.reverse()); }
           if (k) { var prev = its[its.length - 1], t = prev && prev.str || '';
             if (/[A-Za-z]-$/.test(t) && /^[a-z]/.test(li[0] && li[0].str || '')) its[its.length - 1] = Object.assign({}, prev, { str: t.slice(0, -1) });
             else its.push({ str: ' ', x0: f.x0, x1: f.x0, size: f.size, family: li[0].family, bold: false, italic: false }); }
@@ -1524,14 +1792,87 @@
         });
         var pitch = g.length > 1 ? (g[g.length - 1].y - g[0].y) / (g.length - 1) : g[0].size * 1.2;
         var x0 = Math.min.apply(null, g.map(function (f) { return f.x0; })), x1 = Math.max.apply(null, g.map(function (f) { return f.x1; }));
-        var top = g[0].y - g[0].size * 0.95;
+        // Word puts the baseline of an exact-height line about 0.22 em above the line's bottom
+        var lh = Math.max(6, pitch), top = g[0].y - (lh - g[0].size * 0.22);
+        var vTop = g[0].y - g[0].size * 0.8, vBot = g[g.length - 1].y + g[g.length - 1].size * 0.25;
         var just = g.length > 2 && g.slice(0, -1).every(function (f) { return x1 - f.x1 < 2; }) && g[g.length - 1].x1 < x1 - 6;
-        return { g: g, its: its, rtl: rtl, just: just, x0: x0, x1: x1, top: top, bot: top + pitch * g.length, lh: Math.max(6, pitch), n: g.length, size: g[0].size, lineW: g.reduce(function (a, f) { return a + (f.x1 - f.x0); }, 0) };
+        return { g: g, its: its, rtl: rtl, just: just, x0: x0, x1: x1, top: top, bot: top + lh * g.length, vTop: vTop, vBot: vBot, lh: lh, n: g.length, size: g[0].size, lineW: g.reduce(function (a, f) { return a + (f.x1 - f.x0); }, 0) };
       }).filter(function (u) { return u.its.some(function (q) { return q.str && q.str.trim(); }); });
       // a single line gets a little slack so a wider replacement font never wraps it
-      function runsOf(u) { var rr = itemRuns(u.its, true, u.rtl); lines.push(rr.plain); return fitW(rr.xml, u.its, u.lineW * (u.n > 1 ? 1 : 0.96)); }
+      // a list marker ("•", "1.", "a)") right before a paragraph on the same line becomes part of it: marker, tab, text with a hanging indent
+      var MARK = /^\s*([•●▪■□◦‣∙·○◆►✓✔➢❖-]|\d{1,3}[.)]|[a-zA-Z][.)]|[ivxIVX]{1,4}[.)])\s*$/;
+      units = units.filter(function (m) {
+        if (m.n !== 1) return true; var mt = m.its.map(function (q) { return q.str; }).join('');
+        if (!MARK.test(mt) || m.rtl) return true;
+        var t = units.find(function (u) { return u !== m && !u.mark && !u.rtl && Math.abs(u.g[0].y - m.g[0].y) < m.size * 0.5 && u.x0 > m.x1 - 0.5 && u.x0 - m.x1 < m.size * 3; });
+        if (!t) return true;
+        t.mark = m; t.vTop = Math.min(t.vTop, m.vTop); return false;
+      });
+      // boxes and tables become nodes; every unit / node goes into the innermost box around it
+      var nodes = shapes.boxes.map(function (b) { return { kind: 'box', b: b, x0: b.x0, x1: b.x1, vTop: b.y0, vBot: b.y1, top: b.y0, n: 99, lh: 0, size: 10, kids: [] }; })
+        .concat(shapes.tables.map(function (t) { return { kind: 'table', t: t, x0: t.x0, x1: t.x1, vTop: t.y0, vBot: t.y1, top: t.y0, n: 99, lh: 0, size: 10 }; }));
+      var boxN = nodes.filter(function (n) { return n.kind === 'box'; }).sort(function (a, c) { return (a.x1 - a.x0) * (a.vBot - a.vTop) - (c.x1 - c.x0) * (c.vBot - c.vTop); });
+      var root = [];
+      function home(x, y, self) { return boxN.find(function (n) { return n !== self && x >= n.x0 - 0.5 && x <= n.x1 + 0.5 && y >= n.vTop - 0.5 && y <= n.vBot + 0.5; }); }
+      units.forEach(function (u) { var h = home((u.x0 + u.x1) / 2, (u.vTop + u.vBot) / 2); (h ? h.kids : root).push(u); });
+      nodes.forEach(function (n) {
+        var h = boxN.find(function (b) { return b !== n && n.x0 >= b.x0 - 0.5 && n.x1 <= b.x1 + 0.5 && n.vTop >= b.vTop - 0.5 && n.vBot <= b.vBot + 0.5 && (b.x1 - b.x0) * (b.vBot - b.vTop) > (n.x1 - n.x0) * (n.vBot - n.vTop); });
+        (h ? h.kids : root).push(n);
+      });
+      function runsOf(u) { var rr = itemRuns(u.its, true, u.rtl); lines.push(rr.plain); // a wrapped paragraph is never widened: justified lines carry stretched spaces, and wider letters would wrap earlier than the PDF
+        return fitW(rr.xml, u.its, u.lineW * (u.n > 1 ? 1 : 0.96), u.n > 1 ? 100 : 140); }
       function para(before, lh, inner, ind, extra, indR) {
         return '<w:p><w:pPr>' + (extra || '') + '<w:spacing w:before="' + Math.max(0, tw(before)) + '" w:after="0" w:line="' + Math.max(20, tw(lh)) + '" w:lineRule="exact"/><w:ind w:left="' + tw(ind) + '" w:right="' + tw(Math.max(0, indR || 0)) + '"/></w:pPr>' + inner + '</w:p>';
+      }
+      var NIL = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (e) { return '<w:' + e + ' w:val="nil"/>'; }).join('');
+      var ZM = '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>';
+      function bline(side, col, sz) { return '<w:' + side + ' w:val="single" w:sz="' + Math.max(2, Math.min(96, Math.round(sz))) + '" w:space="0" w:color="' + col + '"/>'; }
+      // a box: one shaded, bordered cell that keeps at least the box's height and grows with its text
+      function boxXml(u, X0, depth) {
+        var b = u.b, sd = b.sides || {}, bt = sd.top ? sd.top.w : b.stroke ? b.lw : 0, bb = sd.bottom ? sd.bottom.w : b.stroke ? b.lw : 0;
+        // the row grows by its top border (measured against the PDF), so it is that much shorter
+        var H = b.y1 - b.y0 - bt, bl = sd.left ? sd.left.w : b.stroke ? b.lw : 0, r = layout(u.kids, b.x0 + bl, b.x1, b.y0 + bt, depth + 1), inner = r.xml || para(0, 6, '', 0);
+        if (!/<\/w:p>$/.test(inner)) inner += para(0, 1, '', 0);
+        var bd = '';
+        if (b.sides) {
+          if (b.stroke) ['top', 'left', 'bottom', 'right'].forEach(function (e) { if (!b.sides[e]) b.sides[e] = { color: b.stroke, w: b.lw }; });
+          bd = '<w:tcBorders>' + ['top', 'left', 'bottom', 'right'].map(function (e) { var S = b.sides[e]; return S ? bline(e, S.color, S.w * 8) : '<w:' + e + ' w:val="nil"/>'; }).join('') + '</w:tcBorders>';
+        } else if (b.stroke || b.accent) {
+          var sz = b.stroke ? b.lw * 8 : 0;
+          bd = '<w:tcBorders>' + (b.accent ? bline('left', b.accent.color, b.accent.w * 8) : b.stroke ? bline('left', b.stroke, sz) : '<w:left w:val="nil"/>') + ['top', 'bottom', 'right'].map(function (e) { return b.stroke ? bline(e, b.stroke, sz) : '<w:' + e + ' w:val="nil"/>'; }).join('') + '</w:tcBorders>';
+        }
+        var xml2 = '<w:tbl><w:tblPr><w:tblW w:w="' + tw(b.x1 - b.x0) + '" w:type="dxa"/><w:tblInd w:w="' + tw(b.x0 - X0) + '" w:type="dxa"/><w:tblBorders>' + NIL + '</w:tblBorders><w:tblLayout w:type="fixed"/>' + ZM + '<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="' + tw(b.x1 - b.x0) + '"/></w:tblGrid>' +
+          '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="' + tw(H) + '" w:hRule="atLeast"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="' + tw(b.x1 - b.x0) + '" w:type="dxa"/>' + bd + (b.fill ? '<w:shd w:val="clear" w:color="auto" w:fill="' + b.fill + '"/>' : '') + '</w:tcPr>' + inner + '</w:tc></w:tr></w:tbl>';
+        return { xml: xml2, h: Math.max(H, r.h) + bt };
+      }
+      // a bordered table rebuilt as a Word table, rows at their PDF heights
+      function tableXml2(u, X0) {
+        var t = u.t, rows = '', grid = '', tl = [];
+        t.widths.forEach(function (w) { grid += '<w:gridCol w:w="' + tw(w) + '"/>'; });
+        var hsum = 0;
+        t.rows.forEach(function (cells, ri) {
+          var rh = t.rowY[ri][1] - t.rowY[ri][0], rx = ''; hsum += rh;
+          cells.forEach(function (fr, ci) {
+            var gs = t.span ? t.span[ri][ci] : 1; if (!gs) return;
+            var vmx = t.vm ? t.vm[ri][ci] : 0, cw = 0; for (var k = 0; k < gs; k++) cw += t.widths[ci + k];
+            var cx0 = t.edges[ci], al = t.align && t.align[ri] && t.align[ri][ci], inner = '';
+            // lines of the cell, top to bottom
+            var ls = []; fr.slice().sort(function (a, c) { return a.y - c.y || a.x0 - c.x0; }).forEach(function (f) { var L = ls.find(function (l) { return Math.abs(l.y - f.y) < f.size * 0.5; }); if (L) L.fr.push(f); else ls.push({ y: f.y, fr: [f], size: f.size }); });
+            if (vmx !== 2) ls.forEach(function (L) {
+              var its = []; L.fr.sort(function (a, c) { return a.x0 - c.x0; }).forEach(function (f, k) { if (k) its.push({ str: ' ', x0: f.x0, x1: f.x0, size: f.size, family: f.items[0].family }); f.items.forEach(function (q) { its.push(q); }); });
+              var rr = itemRuns(its, true, false); lines.push(rr.plain); tl.push(rr.plain);
+              var w0 = L.fr.reduce(function (a, f) { return a + f.x1 - f.x0; }, 0);
+              inner += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="' + tw(L.size * 1.25) + '" w:lineRule="exact"/>' + (al ? '<w:jc w:val="' + al + '"/><w:ind w:left="' + tw(3) + '" w:right="' + tw(3) + '"/>' : '<w:ind w:left="' + tw(Math.max(0, L.fr[0].x0 - cx0)) + '" w:right="0"/>') + '</w:pPr>' + fitW(rr.xml, its, w0 * 0.96) + '</w:p>';
+            });
+            if (!inner) inner = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>';
+            var shd = t.fills && t.fills[ri] && t.fills[ri][ci] ? '<w:shd w:val="clear" w:color="auto" w:fill="' + t.fills[ri][ci] + '"/>' : '';
+            rx += '<w:tc><w:tcPr><w:tcW w:w="' + tw(cw) + '" w:type="dxa"/>' + (gs > 1 ? '<w:gridSpan w:val="' + gs + '"/>' : '') + (vmx === 1 ? '<w:vMerge w:val="restart"/>' : vmx === 2 ? '<w:vMerge/>' : '') + shd + '<w:vAlign w:val="center"/></w:tcPr>' + inner + '</w:tc>';
+          });
+          rows += '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="' + tw(rh) + '" w:hRule="atLeast"/></w:trPr>' + rx + '</w:tr>';
+        });
+        tables++;
+        var bd = t.border ? ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (e) { return bline(e, t.border.color, t.border.sz); }).join('') : NIL;
+        return { xml: '<w:tbl><w:tblPr><w:tblW w:w="' + tw(t.x1 - t.x0) + '" w:type="dxa"/><w:tblInd w:w="' + tw(t.x0 - X0) + '" w:type="dxa"/><w:tblBorders>' + bd + '</w:tblBorders><w:tblLayout w:type="fixed"/>' + ZM + '<w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>' + grid + '</w:tblGrid>' + rows + '</w:tbl>', h: hsum };
       }
       // returns { xml, h } for units inside [x0,x1], starting at y = top
       function layout(us, X0, X1, top, depth) {
@@ -1539,10 +1880,28 @@
         us = us.slice().sort(function (a, b) { return a.top - b.top || a.x0 - b.x0; });
         // horizontal bands: no unit crosses the cut
         var bands = [], b = null;
-        us.forEach(function (u) { if (b && u.top < b.bot - 0.5) { b.us.push(u); b.bot = Math.max(b.bot, u.bot); } else { b = { us: [u], top: u.top, bot: u.bot }; bands.push(b); } });
+        // bands by the ink extent (not the Word line boxes, which overlap a little)
+        us.sort(function (a, c) { return a.vTop - c.vTop; });
+        us.forEach(function (u) { if (b && u.vTop < b.vBot - 0.5) { b.us.push(u); b.vBot = Math.max(b.vBot, u.vBot); b.top = Math.min(b.top, u.top); } else { b = { us: [u], top: u.top, vBot: u.vBot }; bands.push(b); } });
+        // Columns: bands next to each other that share one clear vertical gap, with text on both
+        // sides in at least two bands, are laid out together as side-by-side cells, so a column
+        // grows on its own when edited instead of pushing the other column down.
+        var grouped = [];
+        for (var bi = 0; bi < bands.length; bi++) {
+          var bj = bi, best = null;
+          if (depth <= 3) for (var bk = bi + 1; bk < bands.length; bk++) {
+            var uu = []; for (var q = bi; q <= bk; q++) uu = uu.concat(bands[q].us);
+            var cs = splitCols(uu, X0, X1); if (!cs) break;
+            var both = cs.every(function (c) { var n = 0; for (var q = bi; q <= bk; q++) if (bands[q].us.some(function (u) { var m = (u.x0 + u.x1) / 2; return m >= c.x0 && m < c.x1; })) n++; return n >= 2 || !c.us.length; });
+            if (both) { bj = bk; best = uu; }
+          }
+          if (best) { grouped.push({ us: best, top: Math.min.apply(null, bands.slice(bi, bj + 1).map(function (b) { return b.top; })), vBot: bands[bj].vBot, multi: true }); bi = bj; }
+          else grouped.push(bands[bi]);
+        }
+        bands = grouped;
         bands.forEach(function (B) {
           // one-line band with several pieces (e.g. "Phone ... Email ... Location"): one paragraph with tab stops
-          var single = B.us.every(function (u) { return u.n === 1; }) && B.us.every(function (u) { return u.top < B.us[0].bot - 0.3 * B.us[0].lh; });
+          var single = !B.multi && B.us.every(function (u) { return u.n === 1; }) && B.us.every(function (u) { return u.vTop < B.us[0].vBot - 0.3 * B.us[0].size; });
           var cols = single || depth > 3 ? null : splitCols(B.us, X0, X1);
           var before = Math.max(0, B.top - cur);
           if (cols) {
@@ -1563,8 +1922,20 @@
             if (row2.length === 1 || !single) {
               row2.sort(function (a, c) { return a.top - c.top; }).forEach(function (u, k) {
                 var bf = k === 0 ? before : Math.max(0, u.top - cur);
+                if (u.kind) {
+                  // a table needs a paragraph before it (Word joins tables that touch); it carries the gap
+                  var gap = Math.max(1, bf); out += para(0, gap, '', 0);
+                  var nx = u.kind === 'box' ? boxXml(u, X0, depth) : tableXml2(u, X0);
+                  out += nx.xml; cur = Math.max(cur, u.top) + (gap - bf) + nx.h; return;
+                }
+                if (u.mark) {
+                  var mx = u.mark, mr = itemRuns(mx.its, true, false);
+                  out += '<w:p><w:pPr>' + (u.just ? '<w:jc w:val="both"/>' : '') + '<w:tabs><w:tab w:val="left" w:pos="' + tw(u.x0 - X0) + '"/></w:tabs><w:spacing w:before="' + Math.max(0, tw(bf)) + '" w:after="0" w:line="' + Math.max(20, tw(u.lh)) + '" w:lineRule="exact"/><w:ind w:left="' + tw(u.x0 - X0) + '" w:hanging="' + tw(u.x0 - mx.x0) + '" w:right="' + tw(u.n > 1 ? Math.max(0, X1 - u.x1 - 2) : 0) + '"/></w:pPr>' + mr.xml + '<w:r><w:tab/></w:r>' + runsOf(u) + '</w:p>';
+                  lines.push(mr.plain);
+                  cur = Math.max(cur, u.top) + u.lh * u.n; return;
+                }
                 // a wrapped paragraph keeps the PDF's line width, so it breaks where the PDF did
-                out += para(bf, u.lh, runsOf(u), Math.max(0, u.x0 - X0), u.rtl ? '<w:bidi/><w:jc w:val="right"/>' : u.just ? '<w:jc w:val="both"/>' : '', u.n > 1 ? X1 - u.x1 - 2 : 0);
+                out += para(bf, u.lh, runsOf(u), u.rtl ? Math.max(0, X1 - u.x1 - 1) : Math.max(0, u.x0 - X0), u.rtl ? '<w:bidi/><w:jc w:val="right"/>' : u.just ? '<w:jc w:val="both"/>' : '', u.rtl ? Math.max(0, u.x0 - X0 - 6) : u.n > 1 ? X1 - u.x1 - 2 : 0);
                 cur = Math.max(cur, u.top) + u.lh * u.n;
               });
             } else {
@@ -1596,15 +1967,17 @@
       }
       var X0 = ML, X1 = pg.w - MR;
       units.forEach(function (u) { if (u.x0 < X0) u.x0 = X0; if (u.x1 > X1) u.x1 = X1; });
-      xml += layout(units, X0, X1, MT, 0).xml;
+      if (!pg.bg) xml += '<w:p><w:pPr>' + (pg.n !== o.pages[0].n ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>';
+      xml += layout(root, X0, X1, MT + 1, 0).xml;
       lines.forEach(function (t) { countWords(t); paras++; });
       text.push(lines.join('\n'));
       return xml;
     }
     for (var pi = 0; pi < o.pages.length; pi++) {
       var pg = o.pages[pi];
-      if (pi > 0) { if (o.pageBreaks || o.exact || pg.exact || (o.pages[pi - 1] && o.pages[pi - 1].exact)) body += '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>'; text.push(''); }
-      if (edFlow) { body += await editablePage(pg); continue; }
+      if (pi > 0 && edFlow && pg.exact && !pg.ocr) text.push('');
+      else if (pi > 0) { if (o.pageBreaks || o.exact || pg.exact || (o.pages[pi - 1] && o.pages[pi - 1].exact)) body += '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>'; text.push(''); }
+      if (edFlow && pg.exact && !pg.ocr) { body += await editablePage(pg); continue; }
       if (o.exact || pg.exact) { body += await exactPage(pg); continue; }
       var prevBottom = MT, pending = [];
       for (var bi = 0; bi < pg.blocks.length; bi++) {
@@ -1633,7 +2006,7 @@
     var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
     var land = first.w > first.h;
     var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ' + NS + '><w:body>' + body +
-      '<w:sectPr>' + (runHF.head ? '<w:headerReference w:type="default" r:id="rIdH1"/>' : '') + (runHF.foot ? '<w:footerReference w:type="default" r:id="rIdF1"/>' : '') + '<w:pgSz w:w="' + tw(first.w) + '" w:h="' + tw(first.h) + '"' + (land ? ' w:orient="landscape"' : '') + '/><w:pgMar w:top="' + tw(MT) + '" w:right="' + tw(MR) + '" w:bottom="' + tw(MB) + '" w:left="' + tw(ML) + '" w:header="' + (runHF.head ? tw(Math.max(14, Math.min(MT - 6, runHF.head.y))) : 360) + '" w:footer="' + (runHF.foot ? tw(Math.max(14, Math.min(MB - 6, runHF.foot.y - runHF.foot.size))) : 360) + '" w:gutter="0"/>' + (rtlDoc ? '<w:bidi/>' : '') + '</w:sectPr></w:body></w:document>';
+      '<w:sectPr>' + (runHF.head ? '<w:headerReference w:type="default" r:id="rIdH1"/>' : '') + (runHF.foot ? '<w:footerReference w:type="default" r:id="rIdF1"/>' : '') + '<w:pgSz w:w="' + tw(first.w) + '" w:h="' + tw(first.h) + '"' + (land ? ' w:orient="landscape"' : '') + '/><w:pgMar w:top="' + tw(MT) + '" w:right="' + tw(MR) + '" w:bottom="' + tw(MB) + '" w:left="' + tw(ML) + '" w:header="' + (runHF.head ? tw(Math.max(14, Math.min(MT - 6, runHF.head.y))) : 360) + '" w:footer="' + (runHF.foot ? (runHF.foot.custom ? tw(runHF.foot.dist) : tw(Math.max(14, Math.min(MB - 6, runHF.foot.y - runHF.foot.size)))) : 360) + '" w:gutter="0"/>' + (rtlDoc ? '<w:bidi/>' : '') + '</w:sectPr></w:body></w:document>';
     var font = o.bodyFont;
     var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
       '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + font + '" w:eastAsia="' + font + '" w:hAnsi="' + font + '" w:cs="' + (rtlDoc ? 'Arial' : font) + '"/><w:sz w:val="' + bodyHalf + '"/><w:szCs w:val="' + bodyHalf + '"/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="' + (/urd/.test(o.lang) ? 'ur-PK' : 'ar-SA') + '"/></w:rPr></w:rPrDefault>' +
