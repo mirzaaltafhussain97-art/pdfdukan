@@ -387,7 +387,7 @@
       var fn = opl.fnArray[i];
       if (fn === O.setFont) font = opl.argsArray[i][0];
       else if ((fn === O.showText || fn === O.showSpacedText) && fonts[font])
-        (opl.argsArray[i][0] || []).forEach(function (g) { if (g && typeof g === 'object') { var u = String(g.unicode || ''); q.push({ u: u, sp: !u.trim(), f: font }); } });
+        (opl.argsArray[i][0] || []).forEach(function (g) { if (g && typeof g === 'object') { var u = String(g.unicode || ''); if (!u.trim() && !(g.width > 0)) return; q.push({ u: u, sp: !u.trim(), f: font }); } });   // a zero-width "space" glyph is a joiner inside a word
     }
     var LTR = /^[0-9A-Za-z.,\/\-%:+()]+$/;
     function word(units) {
@@ -418,6 +418,8 @@
     var opl = null; try { opl = await page.getOperatorList(); } catch (e) { }   // also loads fonts (bold / italic / names)
     var nastFont = {}, nastFailed = false;
     tc.items.forEach(function (it) { try { if (!(it.fontName in nastFont)) nastFont[it.fontName] = page.commonObjs.has(it.fontName) && /nasta|jameel|noori/i.test(String(page.commonObjs.get(it.fontName).name || '')); } catch (e) { nastFont[it.fontName] = false; } });
+    // other Urdu fonts in the same Word export (titles in Bombay Black etc.) are written the same way
+    if (Object.keys(nastFont).some(function (k) { return nastFont[k]; })) tc.items.forEach(function (it) { if (RTL_CHARS.test(it.str)) nastFont[it.fontName] = true; });
     if (opl && Object.keys(nastFont).some(function (k) { return nastFont[k]; })) {
       var fixedOk = false; try { fixedOk = nastaleeqFix(opl, tc.items, nastFont); } catch (e) { fixedOk = false; }
       var nastFailed = !fixedOk;   // could not line the glyphs up: read the page with OCR instead
@@ -461,7 +463,7 @@
     var sps = items.filter(function (o) { return o.space; });
     if (sps.length) items.forEach(function (o) {
       if (o.space) return;
-      sps.forEach(function (sp) { if (Math.abs(sp.y - o.y) > o.size * 0.3) return; if (Math.abs(sp.x0 - o.x1) < 0.6) o.spR = sp.x1; if (Math.abs(sp.x1 - o.x0) < 0.6) o.spL = sp.x0; });
+      sps.forEach(function (sp) { if (Math.abs(sp.y - o.y) > o.size * 0.3) return; if (sp.x0 >= o.x1 - 0.6 && sp.x0 - o.x1 < 3) o.spR = sp.x1; if (sp.x1 <= o.x0 + 0.6 && o.x0 - sp.x1 < 3) o.spL = sp.x0; });
     });
     // highlighted text: a small coloured box behind it
     if (gfx) gfx.paths.forEach(function (q) {
@@ -1488,7 +1490,8 @@
       var xml = '', plain = '', buf = '', style = null, curLink = null, linkXml = '';
       function flush() {
         if (!buf) return;
-        var pr = rPr(style, curLink ? '<w:rStyle w:val="Hyperlink"/>' : '', isHead, rtl);
+        // numbers and Latin inside Urdu/Arabic are left-to-right runs (else Word turns "38403-3631663-5" round)
+        var pr = rPr(style, curLink ? '<w:rStyle w:val="Hyperlink"/>' : '', isHead, rtl && !(style && style.ltr));
         var r = run(buf, pr);
         if (curLink) linkXml += r; else xml += r;
         buf = '';
@@ -1498,9 +1501,12 @@
         var s = it.str;
         if (i > 0) { var p = items[i - 1]; // a space glyph that really sits in the gap between the two (not one overlapping a neighbour)
           var spc = it.x0 >= p.x1 - 1 && (p.spR !== undefined && p.spR <= it.x0 + 0.6 || it.spL !== undefined && it.spL >= p.x1 - 0.6) || it.x1 <= p.x0 + 1 && (p.spL !== undefined && p.spL >= it.x1 - 0.6 || it.spR !== undefined && it.spR <= p.x0 + 0.6);
+          // Nastaleeq words sit very close: two separate Urdu pieces with any gap between them are two words
+          if (!spc && rtl && RTL_CHARS.test(p.str) && RTL_CHARS.test(s) && Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.3) spc = true;
           if ((spc || Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.15 * Math.min(it.size, p.size)) && !/\s$/.test(plain) && !/^\s/.test(s)) s = ' ' + s; }
         var key = { color: it.color || null, hl: it.hl || null, family: it.family, bold: it.bold, italic: it.italic, size: isHead ? it.size : (Math.abs(it.size - o.body) < 0.6 ? 0 : it.size) };
-        var same = style && style.color === key.color && style.hl === key.hl && style.family === key.family && style.bold === key.bold && style.italic === key.italic && Math.abs((style.size || 0) - (key.size || 0)) < 0.6;
+        key.ltr = !!rtl && !RTL_CHARS.test(s) && /[0-9A-Za-z]/.test(s);
+        var same = style && style.color === key.color && style.hl === key.hl && style.family === key.family && style.bold === key.bold && style.italic === key.italic && Math.abs((style.size || 0) - (key.size || 0)) < 0.6 && style.ltr === key.ltr;
         if ((it.link || null) !== curLink) { if (curLink) endLink(); else flush(); curLink = it.link || null; style = key; }
         else if (!same) { flush(); style = key; }
         buf += s; plain += s;
@@ -1763,7 +1769,18 @@
         if (used.has(f)) return; used.add(f); var g = [f], A = f;
         while (true) {
           var Aw = A.x1 - A.x0, Astr = fragStr(A);
-          if (Aw < 0.35 * pg.w * (g.length > 1 ? 0 : 1) && Aw < 0.2 * pg.w || /[:]\s*$/.test(Astr) || RTL_CHARS.test(Astr)) break;
+          if (Aw < 0.35 * pg.w * (g.length > 1 ? 0 : 1) && Aw < 0.2 * pg.w || /[:]\s*$/.test(Astr)) break;
+          if (RTL_CHARS.test(Astr)) {
+            // Urdu / Arabic: lines of one paragraph share the right edge (they start there)
+            var BR = fr0.find(function (c) {
+              if (used.has(c)) return false; var dy = c.y - A.y, cw = c.x1 - c.x0;
+              return dy > A.size * 0.9 && dy < A.size * 2.6 && RTL_CHARS.test(fragStr(c)) && Math.abs(c.x1 - g[0].x1) < Math.max(3, A.size * 0.4) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.85 * cw
+                && Math.abs(A.x0 - g[0].x0) < Math.max(4, A.size * 0.5)                       // the line above was full (justified)
+                && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x0 >= c.x1 - 1; })
+                && (g.length < 2 || Math.abs(dy - (g[1].y - g[0].y)) < A.size * 0.3);
+            });
+            if (!BR) break; used.add(BR); g.push(BR); A = BR; continue;
+          }
           var B = fr0.find(function (c) {
             if (used.has(c)) return false; var dy = c.y - A.y, cw = c.x1 - c.x0;
             return dy > A.size * 0.9 && dy < A.size * 1.9 && Math.abs(c.x0 - g[0].x0) < Math.max(3, A.size * 0.3) && Math.abs(c.size - A.size) < 0.6 && Aw >= 0.8 * cw && !BULLET.test(fragStr(c)) && !/^\s*(\d{1,3}|[a-zA-Z]|[ivxIVX]{1,4})[.)]\s*$/.test(fragStr(c)) && !/^\s*(\d{1,2}|[a-hA-H]|[ivx]{1,4})[.)](\s|[A-Z("'])/.test(fragStr(c)) && !fr0.some(function (o) { return o !== c && Math.abs(o.y - c.y) < c.size * 0.5 && o.x0 >= c.x1 - 1; })
@@ -1935,17 +1952,29 @@
                   cur = Math.max(cur, u.top) + u.lh * u.n; return;
                 }
                 // a wrapped paragraph keeps the PDF's line width, so it breaks where the PDF did
-                out += para(bf, u.lh, runsOf(u), u.rtl ? Math.max(0, X1 - u.x1 - 1) : Math.max(0, u.x0 - X0), u.rtl ? '<w:bidi/><w:jc w:val="right"/>' : u.just ? '<w:jc w:val="both"/>' : '', u.rtl ? Math.max(0, u.x0 - X0 - 6) : u.n > 1 ? X1 - u.x1 - 2 : 0);
+                if (u.rtl) {
+                  // Urdu/Arabic: a right-to-left paragraph; Word takes w:left as its start (right) side.
+                  // No left/right alignment value (Word and LibreOffice read those differently in RTL):
+                  // start alignment is the right side anyway; centred titles stay centred.
+                  var mid = (u.x0 + u.x1) / 2, ctr = u.n === 1 && Math.abs(mid - (X0 + X1) / 2) < (X1 - X0) * 0.03 && u.x0 - X0 > (X1 - X0) * 0.12;
+                  var slack = u.n > 1 ? 2 : 6 + (u.x1 - u.x0) * 0.08;
+                  out += ctr ? para(bf, u.lh, runsOf(u), 0, '<w:bidi/><w:jc w:val="center"/>', 0)
+                    : para(bf, u.lh, runsOf(u), Math.max(0, X1 - u.x1 - 1), '<w:bidi/>' + (u.just ? '<w:jc w:val="both"/>' : ''), Math.max(0, u.x0 - X0 - slack));
+                } else
+                out += para(bf, u.lh, runsOf(u), Math.max(0, u.x0 - X0), u.just ? '<w:jc w:val="both"/>' : '', u.n > 1 ? X1 - u.x1 - 2 : 0);
                 cur = Math.max(cur, u.top) + u.lh * u.n;
               });
             } else {
-              var tabs = '', inner = '';
+              var tabs = '', inner = '', rrow = row2.filter(function (u) { return u.rtl; }).length * 2 > row2.length;
+              // a right-to-left row reads from the right: pieces right to left, tab stops measured from the right side
+              if (rrow) row2.sort(function (a, c) { return c.x1 - a.x1; });
               row2.forEach(function (u, k) {
-                if (k) { tabs += '<w:tab w:val="left" w:pos="' + tw(u.x0 - X0) + '"/>'; inner += '<w:r><w:tab/></w:r>'; }
+                if (k) { tabs += '<w:tab w:val="left" w:pos="' + tw(rrow ? X1 - u.x1 : u.x0 - X0) + '"/>'; inner += '<w:r><w:tab/></w:r>'; }
                 inner += runsOf(u);
               });
               var lh = Math.max.apply(null, row2.map(function (u) { return u.lh; }));
-              out += para(before, lh, inner, Math.max(0, row2[0].x0 - X0), tabs ? '<w:tabs>' + tabs + '</w:tabs>' : '');
+              out += rrow ? para(before, lh, inner, Math.max(0, X1 - row2[0].x1 - 1), '<w:bidi/>' + (tabs ? '<w:tabs>' + tabs + '</w:tabs>' : ''), 0)
+                : para(before, lh, inner, Math.max(0, row2[0].x0 - X0), tabs ? '<w:tabs>' + tabs + '</w:tabs>' : '');
               cur = B.top + lh;
             }
           }

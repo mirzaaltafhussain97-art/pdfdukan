@@ -378,7 +378,7 @@
   function firstDir(t) { var m = /[A-Za-z\u00C0-\u024F]|[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(t); return m && RTL.test(m[0]) ? 'rtl' : 'ltr'; }
   // right-to-left or complex text drawn as a sharp picture (the browser shapes it correctly)
   function textImage(text, opts) {
-    var scale = 4, fs = opts.size * scale, fam = cssStack(opts.fam || 'naskh');
+    var scale = 4, fs = opts.size * scale, fam = (opts.local ? '"' + opts.local + '", ' : '') + cssStack(opts.fam || 'naskh');
     var c = document.createElement('canvas'), g = c.getContext('2d');
     var font = (opts.italic ? 'italic ' : '') + (opts.bold ? 'bold ' : '') + fs + 'px ' + fam;
     g.font = font; var w = Math.ceil(g.measureText(text).width) + fs * 0.2, h = Math.ceil(fs * (opts.fam === 'nastaliq' ? 2.2 : 1.6));
@@ -389,7 +389,51 @@
     return { url: c.toDataURL('image/png'), w: c.width / scale, h: c.height / scale, base: base / scale, rtl: g.direction === 'rtl' };
   }
 
-  window.PDEditCore = { CHOICES: CHOICES,
+  /* Word's Nastaleeq exports (Jameel Noori and other Urdu fonts in the same file) give each
+     word back to front in the text layer ("ربمن" for "نمبر"). The glyphs drawn on the page
+     are right; reading them in reverse gives the real words. Changes tc.items in place. */
+  var RTL_CH = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
+  function fixUrduText(page, tc) {
+    return page.getOperatorList().then(function (opl) {
+      var fonts = {}, any = false;
+      tc.items.forEach(function (it) { if (!(it.fontName in fonts)) { try { fonts[it.fontName] = page.commonObjs.has(it.fontName) && /nasta|jameel|noori/i.test(String(page.commonObjs.get(it.fontName).name || '')); } catch (e) { fonts[it.fontName] = false; } } if (fonts[it.fontName]) any = true; });
+      if (!any) return false;
+      tc.items.forEach(function (it) { if (RTL_CH.test(it.str || '')) fonts[it.fontName] = true; });
+      var O = window.pdfjsLib.OPS, font = null, q = [];
+      for (var i = 0; i < opl.fnArray.length; i++) {
+        var fn = opl.fnArray[i];
+        if (fn === O.setFont) font = opl.argsArray[i][0];
+        else if ((fn === O.showText || fn === O.showSpacedText) && fonts[font])
+          (opl.argsArray[i][0] || []).forEach(function (g) { if (g && typeof g === 'object') { var u = String(g.unicode || ''); if (!u.trim() && !(g.width > 0)) return; q.push({ u: u, sp: !u.trim() }); } });
+      }
+      var LTR = /^[0-9A-Za-z.,\/\-%:+()]+$/;
+      function word(units) { var runs = []; units.forEach(function (u) { var ltr = LTR.test(u), L = runs[runs.length - 1]; if (ltr && L && L.ltr) L.s += u; else runs.push({ s: u, ltr: ltr }); }); return runs.reverse().map(function (r) { return r.s; }).join(''); }
+      var k = 0, out = [];
+      for (var t = 0; t < tc.items.length; t++) {
+        var it = tc.items[t]; if (!fonts[it.fontName] || !it.str) continue;
+        var need = it.str.replace(/\s/g, '').length; while (k < q.length && q[k].sp) k++; if (!need) continue;
+        var got = 0, words = [], cur = [];
+        while (k < q.length && got < need) { var g = q[k++]; if (g.sp) { if (cur.length) { words.push(cur); cur = []; } continue; } cur.push(g.u); got += g.u.replace(/\s/g, '').length; }
+        if (cur.length) words.push(cur);
+        if (got !== need) return false;
+        out.push([it, words.map(word).reverse().join(' ')]);
+      }
+      out.forEach(function (p) { p[0].str = p[1]; if (RTL_CH.test(p[1])) p[0].dir = 'rtl'; });
+      return true;
+    }).catch(function () { return false; });
+  }
+  // an Urdu font installed on this computer (Jameel Noori etc.), so edits look like the original on screen
+  var localCache = {};
+  function localFont(name) {
+    if (!name) return null; name = name.replace(/^[A-Z]{6}\+/, '').replace(/[-,]?(regular|bold|italic)$/i, '').trim();
+    if (name in localCache) return localCache[name];
+    var c = document.createElement('canvas').getContext('2d'), t = 'نمبر کرایہ دار mmmWW';
+    c.font = '40px monospace'; var a = c.measureText(t).width; c.font = '40px "' + name + '", monospace'; var b = c.measureText(t).width;
+    c.font = '40px serif'; var a2 = c.measureText(t).width; c.font = '40px "' + name + '", serif'; var b2 = c.measureText(t).width;
+    return (localCache[name] = (Math.abs(a - b) > 0.5 && Math.abs(a2 - b2) > 0.5) ? name : null);
+  }
+
+  window.PDEditCore = { CHOICES: CHOICES, fixUrduText: fixUrduText, localFont: localFont,
     familyFor: familyFor, cssFace: cssFace, cssStack: cssStack, embedFor: embedFor, needsScript: needsScript, RTL: RTL,
     removeText: removeText, firstDir: firstDir, sampleTextColor: sampleTextColor, textImage: textImage, loadFontkit: getFontkit
   };
