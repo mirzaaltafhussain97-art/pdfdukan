@@ -518,6 +518,31 @@
      page picture behind the text. A box is converted only when everything
      drawn inside it is something Word redraws itself (other converted boxes,
      its accent bar, a converted table); otherwise it stays in the picture. */
+  // a border's real width, read from the page picture: a CSS border is often painted through a clip strip wider than the line
+  function trueSides(c, shapes, sc) {
+    var ctx = c.getContext('2d'), rgb = function (h) { return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; };
+    shapes.boxes.forEach(function (b) {
+      if (!b.sides) return;
+      Object.keys(b.sides).forEach(function (k) {
+        var S = b.sides[k]; if (!S || !S.color || S.w < 1) return;
+        // sum, across the edge, how much of each pixel is the border colour (antialiased pixels count in part)
+        var vert = k === 'left' || k === 'right', m = 3, n = Math.ceil((S.w + 2 * m) * sc), col = rgb(S.color), best = 0;
+        var span = Math.abs(255 - col[0]) + Math.abs(255 - col[1]) + Math.abs(255 - col[2]); if (span < 30) return;
+        // the box's own fill is a light shade of the border too: it counts as none of it
+        var fc = b.fill ? rgb(b.fill) : [255, 255, 255], tb = Math.max(0, Math.min(0.9, 1 - (Math.abs(fc[0] - col[0]) + Math.abs(fc[1] - col[1]) + Math.abs(fc[2] - col[2])) / span));
+        [0.3, 0.5, 0.7].forEach(function (f) {
+          var e = k === 'left' ? b.x0 : k === 'right' ? b.x1 : k === 'top' ? b.y0 : b.y1, st = (k === 'left' || k === 'top') ? e - m : e - S.w - m;
+          var x = vert ? st : b.x0 + (b.x1 - b.x0) * f, y = vert ? b.y0 + (b.y1 - b.y0) * f : st, d;
+          try { d = ctx.getImageData(Math.round(x * sc), Math.round(y * sc), vert ? n : 1, vert ? 1 : n).data; } catch (er) { return; }
+          var sum = 0;
+          for (var i = 0; i < d.length; i += 4) { var t = (1 - (Math.abs(d[i] - col[0]) + Math.abs(d[i + 1] - col[1]) + Math.abs(d[i + 2] - col[2])) / span - tb) / (1 - tb); if (t > 0) sum += Math.min(1, t); }
+          best = Math.max(best, sum);
+        });
+        if (best > 0.5 && best / sc < S.w - 0.2) S.w = Math.max(0.25, Math.round(best / sc * 4) / 4);
+      });
+    });
+  }
+
   function editableShapes(g, items, imgs, W, H) {
     if (!g) return { boxes: [], tables: [], dots: [] };
     var P = g.paths, A = W * H;
@@ -1207,7 +1232,7 @@
         if (withImages && !pgEx) { var imgs = await readImages(page, vp, pg.ocr, regs); pg.images = imgs.concat(drawn); hasImg = pg.images.length > 0; }
         if (pgEx && !pg.ocr) {
           var bgc = await renderPage(page, 2, true); eraseDrawnText(bgc, page, vp, pg.items, 2);
-          if (auto) { try { pg.shapes = editableShapes(tp.gfx, tp.items, await imageBoxes(page, vp), vp.width, vp.height); paintOut(bgc, pg.shapes, 2); if (window.PD_DEBUG) console.log('P2WSHAPES', pn, JSON.stringify(pg.shapes.boxes.map(function (b) { return [b.x0, b.y0, b.x1, b.y1, b.fill, b.stroke, b.lw, b.sides]; }))); } catch (e) { pg.shapes = null; } }
+          if (auto) { try { pg.shapes = editableShapes(tp.gfx, tp.items, await imageBoxes(page, vp), vp.width, vp.height); trueSides(bgc, pg.shapes, 2); paintOut(bgc, pg.shapes, 2); if (window.PD_DEBUG) console.log('P2WSHAPES', pn, JSON.stringify(pg.shapes.boxes.map(function (b) { return [b.x0, b.y0, b.x1, b.y1, b.fill, b.stroke, b.lw, b.sides]; }))); } catch (e) { pg.shapes = null; } }
           pg.bg = await canvasJpeg(bgc, 1700); bgc.width = bgc.height = 0;
         }
         pages.push(pg);
@@ -1778,8 +1803,13 @@
         var idx = media.length + 1, id = 'rIdImg' + idx, name = 'page' + idx + '.jpeg';
         media.push({ name: name, blob: pg.bg });
         rels.push('<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + name + '"/>');
-        var cx = emu(pg.w), cy = emu(pg.h), did = 100 + idx;
-        xml += '<w:p><w:pPr>' + (pg.n !== o.pages[0].n ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + did + '" name="Page ' + idx + '"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + did + '" name="' + name + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+        // Word paints the header and footer under pictures that sit behind the text: leave their strips out of the picture
+        var fy = runHF.foot ? (runHF.foot.custom ? runHF.foot.y : pg.h - runHF.foot.y) : 0;
+        var cutB = runHF.foot && fy > pg.h * 0.8 && fy < pg.h ? Math.max(0, pg.h - (fy - runHF.foot.size * 1.1)) : 0;
+        var cutT = runHF.head && runHF.head.y < pg.h * 0.2 ? Math.max(0, runHF.head.y + runHF.head.size * 1.3) : 0;
+        var cx = emu(pg.w), cy = emu(pg.h - cutT - cutB), did = 100 + idx;
+        var srcR = cutT || cutB ? '<a:srcRect t="' + Math.round(cutT / pg.h * 100000) + '" b="' + Math.round(cutB / pg.h * 100000) + '"/>' : '';
+        xml += '<w:p><w:pPr>' + (pg.n !== o.pages[0].n ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + emu(cutT) + '</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + did + '" name="Page ' + idx + '"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="' + did + '" name="' + name + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + id + '"/>' + srcR + '<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
       }
       var shapes = pg.shapes || { boxes: [], tables: [], dots: [] }, tItems = new Set();
       var dotItems = (shapes.dots || []).map(function (d) { var r = d.ref; return { str: d.round ? '•' : '▪', x0: d.x0, x1: d.x1, y: r.y, size: r.size, bold: false, italic: false, family: r.family, color: d.color === '000000' ? null : d.color, synth: true }; });
