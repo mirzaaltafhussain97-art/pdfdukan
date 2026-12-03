@@ -382,12 +382,22 @@
      back to front ("ویسن" for "یونس" = [نس][یو]). The glyphs themselves are
      right: putting them in reverse order gives the real word. */
   function nastaleeqFix(opl, items, fonts) {
-    var O = window.pdfjsLib.OPS, font = null, q = [];
+    var O = window.pdfjsLib.OPS, font = null, q = [], fsz = 12, tx = 0, ty = 0, lx = 0, ly = 0, spaces = [];
     for (var i = 0; i < opl.fnArray.length; i++) {
-      var fn = opl.fnArray[i];
-      if (fn === O.setFont) font = opl.argsArray[i][0];
-      else if ((fn === O.showText || fn === O.showSpacedText) && fonts[font])
-        (opl.argsArray[i][0] || []).forEach(function (g) { if (g && typeof g === 'object') { var u = String(g.unicode || ''); if (!u.trim() && !(g.width > 0)) return; q.push({ u: u, sp: !u.trim(), f: font }); } });   // a zero-width "space" glyph is a joiner inside a word
+      var fn = opl.fnArray[i], A = opl.argsArray[i];
+      if (fn === O.setFont) { font = A[0]; fsz = Math.abs(A[1]) || fsz; }
+      else if (fn === O.setTextMatrix) { tx = lx = A[4]; ty = ly = A[5]; }
+      else if (fn === O.moveText) { lx += A[0]; ly += A[1]; tx = lx; ty = ly; }
+      else if (fn === O.showText || fn === O.showSpacedText) {
+        // where each glyph is drawn, so a space can be placed between the right two pieces of a line
+        (A[0] || []).forEach(function (g) {
+          if (typeof g === 'number') { tx -= g / 1000 * fsz; return; }
+          if (!g || typeof g !== 'object') return;
+          var w = (g.width || 0) / 1000 * fsz, u = String(g.unicode || '');
+          if (fonts[font] && !(!u.trim() && !(g.width > 0))) { q.push({ u: u, sp: !u.trim(), f: font }); if (!u.trim()) spaces.push({ x0: tx, x1: tx + w, y: ty }); }
+          tx += w;
+        });
+      }   // a zero-width "space" glyph is a joiner inside a word
     }
     var LTR = /^[0-9A-Za-z.,\/\-%:+()]+$/;
     function word(units) {
@@ -398,7 +408,7 @@
     for (var t = 0; t < items.length; t++) {
       var it = items[t]; if (!fonts[it.fontName]) continue;
       var need = it.str.replace(/\s/g, '').length;
-      while (k < q.length && q[k].sp) k++;
+      var lead = false; while (k < q.length && q[k].sp) { k++; lead = true; }
       if (!need) continue;
       var got = 0, words = [], cur = [];
       while (k < q.length && got < need) { var g = q[k++]; if (g.sp) { if (cur.length) { words.push(cur); cur = []; } continue; } cur.push(g.u); got += g.u.replace(/\s/g, '').length; }
@@ -406,7 +416,12 @@
       if (got !== need) return false;                         // out of step: leave the page as it was
       out.push([it, words.map(word).reverse().join(' ')]);
     }
+    // a space at either end of the item is a word break against the next item (Word writes the gap as a near-zero-width space)
     out.forEach(function (p) { p[0].str = p[1]; });
+    items.forEach(function (it) {
+      if (!fonts[it.fontName] || !it.transform) return; var x0 = it.transform[4], x1 = x0 + (it.width || 0), y = it.transform[5];
+      spaces.forEach(function (sp) { if (Math.abs(sp.y - y) > 2) return; if (sp.x0 >= x1 - 0.6 && sp.x0 - x1 < 3) it.spRight = true; if (sp.x1 <= x0 + 0.6 && x0 - sp.x1 < 3) it.spLeft = true; });
+    });
     return true;
   }
   // the name pdf.js gave the PDF's own (embedded) font in this browser, so text can be measured in it
@@ -448,6 +463,7 @@
       // own bullets are U+F0B7): turn them into real bullet signs so they become a Word list
       if (/[\uF000-\uF0FF]/.test(it.str)) it = Object.assign({}, it, { str: it.str.replace(/[\uF000-\uF0FF]/g, function (c) { return SYM_PUA[c.charCodeAt(0) - 0xF000] || '•'; }) });
       var o = { str: it.str, x0: t[4], x1: t[4] + w, y: t[5], size: sz, bold: f.bold, italic: f.italic, family: f.family, link: null, color: null, fontName: it.fontName, lf: loadedFont(page, it.fontName) };
+      if (it.spLeft) o.spL = o.x0; if (it.spRight) o.spR = o.x1;   // a space glyph drawn right next to this piece
       var nch = it.str.replace(/\s/g, '').length;
       if (gfx && nch && gi < gfx.glyphColors.length) { var ccol = gfx.glyphColors[gi]; if (!isBlack(ccol)) o.color = ccol; if (gfx.glyphBold[gi] && gfx.glyphBold[gi + nch - 1]) o.bold = true; }
       gi += nch;
@@ -1881,6 +1897,17 @@
                                         : g.slice(0, -1).every(function (f) { return x1 - f.x1 < 2; }) && g[g.length - 1].x1 < x1 - 6);
         return { g: g, its: its, rtl: rtl, just: just, x0: x0, x1: x1, top: top, bot: top + lh * g.length, vTop: vTop, vBot: vBot, lh: lh, n: g.length, size: g[0].size, lineW: g.reduce(function (a, f) { return a + (f.x1 - f.x0); }, 0) };
       }).filter(function (u) { return u.its.some(function (q) { return q.str && q.str.trim(); }); });
+      // "(i)", "(V)", "12" on an Urdu/Arabic page belong to the right-to-left lines: read them from the right
+      var rtlPage = units.filter(function (u) { return u.rtl; }).length * 2 > units.length;
+      if (rtlPage) units.forEach(function (u) {
+        if (u.rtl || u.n !== 1) return; var t = u.its.map(function (q) { return q.str; }).join('');
+        if (!/^[\s()\[\]0-9ivxIVX.\-:]+$/.test(t) || !/[()\[\]]/.test(t)) return;
+        // pieces written one by one by Word's right-to-left export come in drawing order; one piece "(V)" is already in reading order
+        if (u.its.filter(function (q) { return q.str && q.str.trim(); }).length === 1 && /^\s*\).*\(\s*$/.test(t)) u.its = u.its.map(function (q) { return Object.assign({}, q, { str: q.str.replace(/[()]/g, function (c) { return c === '(' ? ')' : '('; }) }); });   // ")V(" written back to front
+        u.rtl = true; if (u.its.filter(function (q) { return q.str && q.str.trim(); }).length > 1) u.its = u.its.slice().sort(function (a, c) { return c.x1 - a.x1; });
+        // "(" drawn on the left is plain left-to-right "(V)": keep that order
+        if (/^\s*\).*\(\s*$/.test(u.its.map(function (q) { return q.str; }).join(''))) u.its = u.its.slice().sort(function (a, c) { return a.x0 - c.x0; });
+      });
       // a single line gets a little slack so a wider replacement font never wraps it
       // a list marker ("•", "1.", "a)") right before a paragraph on the same line becomes part of it: marker, tab, text with a hanging indent
       var MARK = /^\s*([•●▪■□◦‣∙·○◆►✓✔➢❖-]|\d{1,3}[.)]|[a-zA-Z][.)]|[ivxIVX]{1,4}[.)])\s*$/;
