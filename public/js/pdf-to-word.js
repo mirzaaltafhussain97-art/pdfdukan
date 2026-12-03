@@ -381,6 +381,18 @@
      ligature glyphs from left to right, so the text layer reads the glyphs
      back to front ("ویسن" for "یونس" = [نس][یو]). The glyphs themselves are
      right: putting them in reverse order gives the real word. */
+  // a narrow-space marker becomes a real space in its own run, condensed to the width the PDF gave it
+  function narrowSpaces(xml) {
+    if (xml.indexOf('\uE000') < 0) return xml;
+    return xml.replace(/<w:r>(<w:rPr>([\s\S]*?)<\/w:rPr>)?<w:t xml:space="preserve">([^<]*)<\/w:t><\/w:r>/g, function (m0, rp, inner, txt) {
+      if (txt.indexOf('\uE000') < 0) return m0;
+      inner = inner || ''; var sz = /<w:sz w:val="(\d+)"/.exec(inner), pt = sz ? +sz[1] / 2 : 12;
+      var cond = '<w:spacing w:val="-' + Math.max(1, Math.round((0.171 * pt - 0.15) * 20)) + '"/>';
+      return txt.split('\uE000').map(function (w, k) {
+        return (k ? '<w:r><w:rPr>' + inner + cond + '</w:rPr><w:t xml:space="preserve"> </w:t></w:r>' : '') + (w ? '<w:r>' + (rp || '') + '<w:t xml:space="preserve">' + w + '</w:t></w:r>' : '');
+      }).join('');
+    }).replace(/\uE000/g, ' ');
+  }
   function nastaleeqFix(opl, items, fonts) {
     var O = window.pdfjsLib.OPS, font = null, q = [], fsz = 12, tx = 0, ty = 0, lx = 0, ly = 0, spaces = [];
     for (var i = 0; i < opl.fnArray.length; i++) {
@@ -417,9 +429,11 @@
       out.push([it, words.map(word).reverse().join(' ')]);
     }
     // a space at either end of the item is a word break against the next item (Word writes the gap as a near-zero-width space)
-    out.forEach(function (p) { p[0].str = p[1]; });
+    // Word wrote these spaces almost zero wide: keep them that narrow (a marker, turned into a condensed space run at the end)
+    var sw = spaces.map(function (z) { return z.x1 - z.x0; }).sort(function (a, b) { return a - b; }), narrow = sw.length > 3 && sw[sw.length >> 1] < 0.6;
+    out.forEach(function (p) { p[0].str = narrow ? p[1].replace(/ /g, '\uE000') : p[1]; p[0].nsp = narrow; });
     items.forEach(function (it) {
-      if (!fonts[it.fontName] || !it.transform) return; var x0 = it.transform[4], x1 = x0 + (it.width || 0), y = it.transform[5];
+      if (fonts[it.fontName] !== true || !it.transform) return; var x0 = it.transform[4], x1 = x0 + (it.width || 0), y = it.transform[5];
       spaces.forEach(function (sp) { if (Math.abs(sp.y - y) > 2) return; if (sp.x0 >= x1 - 0.6 && sp.x0 - x1 < 3) it.spRight = true; if (sp.x1 <= x0 + 0.6 && x0 - sp.x1 < 3) it.spLeft = true; });
     });
     return true;
@@ -434,7 +448,7 @@
     var nastFont = {}, nastFailed = false;
     tc.items.forEach(function (it) { try { if (!(it.fontName in nastFont)) nastFont[it.fontName] = page.commonObjs.has(it.fontName) && /nasta|jameel|noori/i.test(String(page.commonObjs.get(it.fontName).name || '')); } catch (e) { nastFont[it.fontName] = false; } });
     // other Urdu fonts in the same Word export (titles in Bombay Black etc.) are written the same way
-    if (Object.keys(nastFont).some(function (k) { return nastFont[k]; })) tc.items.forEach(function (it) { if (RTL_CHARS.test(it.str)) nastFont[it.fontName] = true; });
+    if (Object.keys(nastFont).some(function (k) { return nastFont[k]; })) tc.items.forEach(function (it) { if (RTL_CHARS.test(it.str) && !nastFont[it.fontName]) nastFont[it.fontName] = 2; });
     if (opl && Object.keys(nastFont).some(function (k) { return nastFont[k]; })) {
       var fixedOk = false; try { fixedOk = nastaleeqFix(opl, tc.items, nastFont); } catch (e) { fixedOk = false; }
       var nastFailed = !fixedOk;   // could not line the glyphs up: read the page with OCR instead
@@ -463,8 +477,8 @@
       // own bullets are U+F0B7): turn them into real bullet signs so they become a Word list
       if (/[\uF000-\uF0FF]/.test(it.str)) it = Object.assign({}, it, { str: it.str.replace(/[\uF000-\uF0FF]/g, function (c) { return SYM_PUA[c.charCodeAt(0) - 0xF000] || '•'; }) });
       var o = { str: it.str, x0: t[4], x1: t[4] + w, y: t[5], size: sz, bold: f.bold, italic: f.italic, family: f.family, link: null, color: null, fontName: it.fontName, lf: loadedFont(page, it.fontName) };
-      if (it.spLeft) o.spL = o.x0; if (it.spRight) o.spR = o.x1;   // a space glyph drawn right next to this piece
-      var nch = it.str.replace(/\s/g, '').length;
+      if (it.nsp) o.nsp = true; if (it.spLeft) o.spL = o.x0; if (it.spRight) o.spR = o.x1;   // a space glyph drawn right next to this piece
+      var nch = it.str.replace(/[\s\uE000]/g, '').length;
       if (gfx && nch && gi < gfx.glyphColors.length) { var ccol = gfx.glyphColors[gi]; if (!isBlack(ccol)) o.color = ccol; if (gfx.glyphBold[gi] && gfx.glyphBold[gi + nch - 1]) o.bold = true; }
       gi += nch;
       // turned text has both b and c; a slant alone (c only) is a synthetic italic, not a rotation
@@ -1574,7 +1588,7 @@
           var spc = it.x0 >= p.x1 - 1 && (p.spR !== undefined && p.spR <= it.x0 + 0.6 || it.spL !== undefined && it.spL >= p.x1 - 0.6) || it.x1 <= p.x0 + 1 && (p.spL !== undefined && p.spL >= it.x1 - 0.6 || it.spR !== undefined && it.spR <= p.x0 + 0.6);
           // Nastaleeq words sit very close: two separate Urdu pieces with any gap between them are two words
           if (!spc && rtl && RTL_CHARS.test(p.str) && RTL_CHARS.test(s) && Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.3) spc = true;
-          if ((spc || Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.15 * Math.min(it.size, p.size)) && !/\s$/.test(plain) && !/^\s/.test(s)) s = ' ' + s; }
+          if ((spc || Math.max(it.x0 - p.x1, p.x0 - it.x1) > 0.15 * Math.min(it.size, p.size)) && !/[\s\uE000]$/.test(plain) && !/^[\s\uE000]/.test(s)) s = (p.nsp && it.nsp ? '\uE000' : ' ') + s; }
         var key = { color: it.color || null, hl: it.hl || null, family: it.family, bold: it.bold, italic: it.italic, size: isHead ? it.size : (Math.abs(it.size - o.body) < 0.6 ? 0 : it.size) };
         // a - / , between two numbers stays in the number ("33100-6574463-9" is one left-to-right piece)
         var nx = items[i + 1], ltrLike = function (t) { return !!t && !RTL_CHARS.test(t) && /[0-9A-Za-z]/.test(t); };
@@ -1585,7 +1599,7 @@
         buf += s; plain += s;
       });
       if (curLink) endLink(); else flush();
-      return { xml: xml, plain: plain };
+      return { xml: xml, plain: plain.replace(/\uE000/g, ' ') };
     }
     function pPr(p, styleId) {
       var x = '';
@@ -2146,7 +2160,7 @@
     zip.file('[Content_Types].xml', ct);
     zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
     zip.file('docProps/core.xml', core);
-    zip.file('word/document.xml', schemaOrder(doc));
+    zip.file('word/document.xml', schemaOrder(narrowSpaces(doc)));
     zip.file('word/styles.xml', styles);
     if (usedBullets) {
       zip.file('word/numbering.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="\u2022"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>');
