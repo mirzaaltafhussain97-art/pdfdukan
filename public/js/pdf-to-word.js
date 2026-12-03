@@ -183,15 +183,15 @@
   function isBlack(h) { return parseInt(h.slice(0, 2), 16) < 40 && parseInt(h.slice(2, 4), 16) < 40 && parseInt(h.slice(4), 16) < 40; }
   function analyzeGraphics(list, vp) {
     var O = window.pdfjsLib.OPS, ctm = [1, 0, 0, 1, 0, 0], st = [], fill = [0, 0, 0], stroke = [0, 0, 0], lw = 1, trMode = 0;
-    var glyphColors = [], paths = [], rules = [], cur = null;
+    var glyphColors = [], glyphBold = [], paths = [], rules = [], cur = null;
     function pt(x, y) { return vp.convertToViewportPoint(ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]); }
     var last = null, clipB = null;
     function add(q) { if (!cur) cur = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, curves: 0, segs: 0, rects: 0, diag: 0, parts: [] }; cur.x0 = Math.min(cur.x0, q[0]); cur.x1 = Math.max(cur.x1, q[0]); cur.y0 = Math.min(cur.y0, q[1]); cur.y1 = Math.max(cur.y1, q[1]); }
     var n = list.fnArray.length;
     for (var i = 0; i < n; i++) {
       var fn = list.fnArray[i], a = list.argsArray[i];
-      if (fn === O.save) st.push([ctm.slice(), fill, stroke, lw, clipB]);
-      else if (fn === O.restore) { var r = st.pop(); if (r) { ctm = r[0]; fill = r[1]; stroke = r[2]; lw = r[3]; clipB = r[4]; } }
+      if (fn === O.save) st.push([ctm.slice(), fill, stroke, lw, clipB, trMode]);
+      else if (fn === O.restore) { var r = st.pop(); if (r) { ctm = r[0]; fill = r[1]; stroke = r[2]; lw = r[3]; clipB = r[4]; trMode = r[5] || 0; } }
       else if (fn === O.transform) ctm = mul(ctm, a);
       else if (fn === O.paintFormXObjectBegin) { st.push([ctm.slice(), fill, stroke, lw, clipB]); if (a && a[0]) ctm = mul(ctm, a[0]); }
       else if (fn === O.paintFormXObjectEnd) { var r2 = st.pop(); if (r2) { ctm = r2[0]; fill = r2[1]; stroke = r2[2]; lw = r2[3]; clipB = r2[4]; } }
@@ -201,7 +201,7 @@
       else if (fn === O.setTextRenderingMode) trMode = a[0];
       else if (fn === O.showText || fn === O.showSpacedText) {
         var col = hex(trMode === 1 ? stroke : fill), gl = a[0] || [];
-        for (var g = 0; g < gl.length; g++) { var G = gl[g]; if (G && typeof G === 'object' && G.unicode) { var u = String(G.unicode).replace(/\s/g, ''); for (var c = 0; c < u.length; c++) glyphColors.push(col); } }
+        for (var g = 0; g < gl.length; g++) { var G = gl[g]; if (G && typeof G === 'object' && G.unicode) { var u = String(G.unicode).replace(/\s/g, ''); for (var c = 0; c < u.length; c++) { glyphColors.push(col); glyphBold.push(trMode === 2 && lw > 0); } } }
       }
       else if (fn === O.constructPath) {
         var ops = a[0], co = a[1], j = 0;
@@ -257,7 +257,7 @@
     }
     var A = vp.width * vp.height;
     paths = paths.filter(function (q) { return (q.x1 - q.x0) * (q.y1 - q.y0) < 0.6 * A || (q.x1 - q.x0) < 3 || (q.y1 - q.y0) < 3; });
-    return { glyphColors: glyphColors, paths: paths, rules: rules };
+    return { glyphColors: glyphColors, glyphBold: glyphBold, paths: paths, rules: rules };
   }
 
   /* ── Ruled tables: tables drawn with border lines ──────────────
@@ -449,7 +449,7 @@
       if (/[\uF000-\uF0FF]/.test(it.str)) it = Object.assign({}, it, { str: it.str.replace(/[\uF000-\uF0FF]/g, function (c) { return SYM_PUA[c.charCodeAt(0) - 0xF000] || '•'; }) });
       var o = { str: it.str, x0: t[4], x1: t[4] + w, y: t[5], size: sz, bold: f.bold, italic: f.italic, family: f.family, link: null, color: null, fontName: it.fontName, lf: loadedFont(page, it.fontName) };
       var nch = it.str.replace(/\s/g, '').length;
-      if (gfx && nch && gi < gfx.glyphColors.length) { var ccol = gfx.glyphColors[gi]; if (!isBlack(ccol)) o.color = ccol; }
+      if (gfx && nch && gi < gfx.glyphColors.length) { var ccol = gfx.glyphColors[gi]; if (!isBlack(ccol)) o.color = ccol; if (gfx.glyphBold[gi] && gfx.glyphBold[gi + nch - 1]) o.bold = true; }
       gi += nch;
       // turned text has both b and c; a slant alone (c only) is a synthetic italic, not a rotation
       if (Math.abs(t[1]) > Math.abs(t[0]) * 0.2) { rotated.push(o); return; }
@@ -2029,7 +2029,7 @@
                 cur = Math.max(cur, u.top) + u.lh * u.n;
               });
             } else {
-              var tabs = '', inner = '', rrow = row2.filter(function (u) { return u.rtl; }).length * 2 > row2.length;
+              var tabs = '', inner = '', rrow = (function () { var r = row2.filter(function (u) { return u.rtl; }).length, l = row2.filter(function (u) { return !u.rtl && /[A-Za-z]/.test(u.its.map(function (q) { return q.str; }).join('')); }).length; return r > 0 && r >= l; })(); // numbers and dashes have no direction of their own
               // a right-to-left row reads from the right: pieces right to left, tab stops measured from the right side
               if (rrow) row2.sort(function (a, c) { return c.x1 - a.x1; });
               row2.forEach(function (u, k) {
