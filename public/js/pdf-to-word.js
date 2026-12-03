@@ -1207,7 +1207,7 @@
         if (withImages && !pgEx) { var imgs = await readImages(page, vp, pg.ocr, regs); pg.images = imgs.concat(drawn); hasImg = pg.images.length > 0; }
         if (pgEx && !pg.ocr) {
           var bgc = await renderPage(page, 2, true); eraseDrawnText(bgc, page, vp, pg.items, 2);
-          if (auto) { try { pg.shapes = editableShapes(tp.gfx, tp.items, await imageBoxes(page, vp), vp.width, vp.height); paintOut(bgc, pg.shapes, 2); } catch (e) { pg.shapes = null; } }
+          if (auto) { try { pg.shapes = editableShapes(tp.gfx, tp.items, await imageBoxes(page, vp), vp.width, vp.height); paintOut(bgc, pg.shapes, 2); if (window.PD_DEBUG) console.log('P2WSHAPES', pn, JSON.stringify(pg.shapes.boxes.map(function (b) { return [b.x0, b.y0, b.x1, b.y1, b.fill, b.stroke, b.lw, b.sides]; }))); } catch (e) { pg.shapes = null; } }
           pg.bg = await canvasJpeg(bgc, 1700); bgc.width = bgc.height = 0;
         }
         pages.push(pg);
@@ -1352,6 +1352,32 @@
     return { yes: yes, side: side, boxes: boxes, rules: rules, area: Math.round(boxArea / A * 100), perLine: Math.round(perLine), frags: frags.length };
   }
 
+  /* MS Word reads paragraph and run properties only in the order the format lays down
+     (a <w:jc> before <w:spacing> is ignored: justified text came out ragged). Put the
+     children of every <w:pPr> and <w:rPr> in that order. */
+  var P_ORDER = ['pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl', 'numPr', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', 'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd', 'snapToGrid', 'spacing', 'ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'];
+  var R_ORDER = ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint', 'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'];
+  function sortChildren(inner, order) {
+    var kids = [], i = 0, n = inner.length;
+    while (i < n) {
+      var lt = inner.indexOf('<', i); if (lt < 0) break;
+      var m = /^<w:([A-Za-z]+)/.exec(inner.slice(lt, lt + 40)); if (!m) { i = lt + 1; continue; }
+      var name = m[1], gt = inner.indexOf('>', lt), end;
+      if (inner[gt - 1] === '/') end = gt + 1;
+      else { var depth = 1, j = gt + 1, re = new RegExp('<(/?)w:' + name + '(?=[\\s/>])', 'g'); re.lastIndex = j; var mm;
+        while (depth && (mm = re.exec(inner))) { var g2 = inner.indexOf('>', mm.index); if (mm[1]) depth--; else if (inner[g2 - 1] !== '/') depth++; end = g2 + 1; } }
+      kids.push({ name: name, xml: inner.slice(lt, end) }); i = end;
+    }
+    var seen = {};
+    kids = kids.filter(function (k) { if (k.name !== 'tab' && seen[k.name]) return false; seen[k.name] = 1; return true; });   // a repeated property: Word keeps the first
+    kids.sort(function (a, b) { var x = order.indexOf(a.name), y = order.indexOf(b.name); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y); });
+    return kids.map(function (k) { return k.xml; }).join('');
+  }
+  function schemaOrder(xml) {
+    xml = xml.replace(/<w:rPr>((?:(?!<w:rPr>)[\s\S])*?)<\/w:rPr>/g, function (m0, inner) { return '<w:rPr>' + sortChildren(inner, R_ORDER) + '</w:rPr>'; });
+    return xml.replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/g, function (m0, inner) { return '<w:pPr>' + sortChildren(inner, P_ORDER) + '</w:pPr>'; });
+  }
+
   /* ── DOCX writer ─────────────────────────────────────────── */
   var measureCtx = null;
   function tw(pt) { return Math.round(pt * 20); }
@@ -1492,9 +1518,11 @@
         if (!buf) return;
         // numbers and Latin inside Urdu/Arabic are left-to-right runs; one holding a - is also wrapped in a
         // left-to-right isolate (the bidi rules would split "38403-3631663-5" at each "-" and turn the parts round)
-        if (rtl && style && style.ltr && /[-+]/.test(buf.trim())) { var lead = buf.match(/^\s*/)[0], trail = (buf.match(/\s+$/) || [''])[0]; buf = lead + '\u2066' + buf.trim() + '\u2069' + trail; }
         var pr = rPr(style, curLink ? '<w:rStyle w:val="Hyperlink"/>' : '', isHead, rtl && !(style && style.ltr));
         var r = run(buf, pr);
+        // MS Word shows a left-to-right run like "38403-3631663-5" inside Urdu exactly as in the PDF; its - must not
+        // break the number over two lines, so it is Word's own non-breaking hyphen (copies as a normal -)
+        if (rtl && style && style.ltr && /\d-|-\d|[A-Za-z]-|-[A-Za-z]/.test(buf)) r = r.replace(/([0-9A-Za-z])-(?=[0-9A-Za-z])/g, '$1</w:t></w:r><w:r>' + pr + '<w:noBreakHyphen/></w:r><w:r>' + pr + '<w:t xml:space="preserve">');
         if (curLink) linkXml += r; else xml += r;
         buf = '';
       }
@@ -1816,7 +1844,9 @@
         // Word puts the baseline of an exact-height line about 0.22 em above the line's bottom
         var lh = Math.max(6, pitch), top = g[0].y - (lh - g[0].size * 0.22);
         var vTop = g[0].y - g[0].size * 0.8, vBot = g[g.length - 1].y + g[g.length - 1].size * 0.25;
-        var just = g.length > 2 && g.slice(0, -1).every(function (f) { return x1 - f.x1 < 2; }) && g[g.length - 1].x1 < x1 - 6;
+        // justified: every line but the last reaches the far edge (the left one for Urdu, which starts at the right)
+        var just = g.length > 2 && (rtl ? g.slice(0, -1).every(function (f) { return f.x0 - x0 < 2; }) && g[g.length - 1].x0 > x0 + 6
+                                        : g.slice(0, -1).every(function (f) { return x1 - f.x1 < 2; }) && g[g.length - 1].x1 < x1 - 6);
         return { g: g, its: its, rtl: rtl, just: just, x0: x0, x1: x1, top: top, bot: top + lh * g.length, vTop: vTop, vBot: vBot, lh: lh, n: g.length, size: g[0].size, lineW: g.reduce(function (a, f) { return a + (f.x1 - f.x0); }, 0) };
       }).filter(function (u) { return u.its.some(function (q) { return q.str && q.str.trim(); }); });
       // a single line gets a little slack so a wider replacement font never wraps it
@@ -2056,7 +2086,7 @@
     zip.file('[Content_Types].xml', ct);
     zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
     zip.file('docProps/core.xml', core);
-    zip.file('word/document.xml', doc);
+    zip.file('word/document.xml', schemaOrder(doc));
     zip.file('word/styles.xml', styles);
     if (usedBullets) {
       zip.file('word/numbering.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="\u2022"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="360" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>');
