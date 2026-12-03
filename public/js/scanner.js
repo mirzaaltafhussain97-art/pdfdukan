@@ -187,7 +187,7 @@ const ScannerApp = (() => {
   function _reviewCrop(page){
     const i=state.pages.indexOf(page);review.delete(page);if(i<0||busy||$('scanEditor').hidden)return;
     _saveCurrent();state.editingIndex=i;state.currentFilter=page.filter;state.adjustments={...page.adjustments};state._currentCropped=page.croppedImg;
-    $('scanSourceName').textContent=page.sourceName||`Page ${i+1}`;
+    $('scanSourceName').textContent=`Page ${i+1}`;
     cropEditor.img=page.sourceImg;cropEditor.rotation=0;cropEditor.pendingTransform=null;cropEditor.corners=copy(page.cropCorners);cropEditor.legacyCorners=copy(page.previousCorners||page.cropCorners);cropEditor.detectionNeedsReview=page.needsCropReview;
     _syncControls();_renderPages();_enterCrop();
   }
@@ -206,7 +206,7 @@ const ScannerApp = (() => {
     if(busy||!state.pages[index])return;
     _saveCurrent();state.editingIndex=index;
     const page=state.pages[index];state.currentFilter=page.filter;state.adjustments={...page.adjustments};state._currentCropped=page.croppedImg;
-    $('scanSourceName').textContent=page.sourceName||`Page ${index+1}`;
+    $('scanSourceName').textContent=`Page ${index+1}`;
     cropEditor.img=page.sourceImg;cropEditor.rotation=0;cropEditor.pendingTransform=null;cropEditor.corners=copy(page.cropCorners);cropEditor.legacyCorners=copy(page.previousCorners||page.cropCorners);cropEditor.detectionNeedsReview=page.needsCropReview;
     zoom=1;showScreen('filter');_syncControls();_renderPages();_paintPageNow(page);const rendering=_reprocess();_updateAutoStatus();return rendering;
   }
@@ -378,7 +378,7 @@ const ScannerApp = (() => {
       }
       item.querySelector('.scan-page-remove').setAttribute('aria-label',`Remove page ${index+1}`);item.querySelector('.scan-page-remove').title=`Remove page ${index+1}`;
       b.className='scan-page'+(index===state.editingIndex?' active':'');b.setAttribute('aria-label',`Page ${index+1}${p.needsCropReview?', check corners':''}`);b.setAttribute('aria-current',String(index===state.editingIndex));
-      b.title=p.sourceName||`Page ${index+1}`;
+      b.title=`Page ${index+1}`;
       b.dataset.autoStatus=p.autoStatus||'ready';
       const key=_thumbnailKey(p),cached=p._thumbnail?.source===p.croppedImg&&p._thumbnail.key===key;
       // Keep batch-wide filter changes independent of hundreds of full photos.
