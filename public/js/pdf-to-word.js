@@ -1787,6 +1787,8 @@
       if (own && pdfW > 0) { wantPt = pdfW; maxPct = 140; }
       // Nastaleeq fonts are often missing where this runs, so their width can't be measured: never squeeze them
       if (its.some(function (it) { return /nasta|noori/i.test(it.family || ''); })) return xml;
+      // Arabic script is shaped (joined letter forms), so a canvas width of loose letters is not what Word draws: leave it as it is
+      if (its.some(function (it) { return /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(it.str || ''); })) return xml;
       var pct = Math.round(Math.max(60, Math.min(maxPct || 140, wantPt / have * 100)));
       if (Math.abs(pct - 100) < 3) return xml;
       var tag = '<w:w w:val="' + pct + '"/>';
@@ -1940,10 +1942,11 @@
             // lines of the cell, top to bottom
             var ls = []; fr.slice().sort(function (a, c) { return a.y - c.y || a.x0 - c.x0; }).forEach(function (f) { var L = ls.find(function (l) { return Math.abs(l.y - f.y) < f.size * 0.5; }); if (L) L.fr.push(f); else ls.push({ y: f.y, fr: [f], size: f.size }); });
             if (vmx !== 2) ls.forEach(function (L) {
-              var its = []; L.fr.sort(function (a, c) { return a.x0 - c.x0; }).forEach(function (f, k) { if (k) its.push({ str: ' ', x0: f.x0, x1: f.x0, size: f.size, family: f.items[0].family }); f.items.forEach(function (q) { its.push(q); }); });
-              var rr = itemRuns(its, true, false); lines.push(rr.plain); tl.push(rr.plain);
+              var lraw = L.fr.map(fragStr).join(' '), lrtl = (lraw.match(/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/g) || []).length > (lraw.match(/[A-Za-z]/g) || []).length;
+              var its = []; L.fr.sort(function (a, c) { return lrtl ? c.x1 - a.x1 : a.x0 - c.x0; }).forEach(function (f, k) { if (k) its.push({ str: ' ', x0: f.x0, x1: f.x0, size: f.size, family: f.items[0].family }); f.items.forEach(function (q) { its.push(q); }); });
+              var rr = itemRuns(its, true, lrtl); lines.push(rr.plain); tl.push(rr.plain);
               var w0 = L.fr.reduce(function (a, f) { return a + f.x1 - f.x0; }, 0);
-              inner += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="' + tw(L.size * 1.25) + '" w:lineRule="exact"/>' + (al ? '<w:jc w:val="' + al + '"/><w:ind w:left="' + tw(3) + '" w:right="' + tw(3) + '"/>' : '<w:ind w:left="' + tw(Math.max(0, L.fr[0].x0 - cx0)) + '" w:right="0"/>') + '</w:pPr>' + fitW(rr.xml, its, w0 * 0.96) + '</w:p>';
+              inner += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="' + tw(L.size * 1.25) + '" w:lineRule="exact"/>' + (lrtl ? '<w:bidi/>' : '') + (al ? '<w:jc w:val="' + al + '"/><w:ind w:left="' + tw(3) + '" w:right="' + tw(3) + '"/>' : lrtl ? '<w:ind w:left="0" w:right="' + tw(Math.max(0, cx0 + cw - Math.max.apply(null, L.fr.map(function (f) { return f.x1; })))) + '"/>' : '<w:ind w:left="' + tw(Math.max(0, L.fr[0].x0 - cx0)) + '" w:right="0"/>') + '</w:pPr>' + fitW(rr.xml, its, w0 * 0.96) + '</w:p>';
             });
             if (!inner) inner = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>';
             var shd = t.fills && t.fills[ri] && t.fills[ri][ci] ? '<w:shd w:val="clear" w:color="auto" w:fill="' + t.fills[ri][ci] + '"/>' : '';
