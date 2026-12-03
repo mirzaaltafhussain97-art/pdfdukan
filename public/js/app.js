@@ -306,10 +306,12 @@ setInterval(refreshAutoTheme, 5 * 60 * 1000);
 
 /* ── TOAST ────────────────────────────────────────────────────── */
 let _toastTimer;
-function toast(msg, type = '', duration = 3000) {
+function toast(msg, type = '', duration = 3000, link) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = msg;
+  // an optional short link after the message (never raw HTML in the message)
+  if (link && link.href) { const a = document.createElement('a'); a.href = link.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = link.text || 'Open'; a.style.cssText = 'color:#fff;text-decoration:underline;margin-left:8px'; el.appendChild(a); }
   el.className = 'toast' + (type ? ' ' + type : '');
   el.classList.add('show');
   clearTimeout(_toastTimer);
@@ -877,7 +879,7 @@ async function gDriveSave(blob, filename) {
       throw new Error(err);
     }
     const data = await res.json();
-    toast('☁️ Saved to Google Drive! <a href="' + data.webViewLink + '" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Open in Drive →</a>', 'success', 6000);
+    toast('☁️ Saved to Google Drive', 'success', 6000, data.webViewLink && /^https:\/\/(drive|docs)\.google\.com\//.test(data.webViewLink) ? { href: data.webViewLink, text: 'Open' } : null);
     return data;
   } catch(e) {
     console.error('[GDrive] Upload error:', e);
