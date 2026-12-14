@@ -315,6 +315,13 @@ body{overflow-y:auto}
 /* ── NATIVE TEXT OVERLAY ─────────────────────────────────── */
 .pe-native-text{position:absolute;background:transparent;border:1px solid transparent;color:transparent;cursor:text;outline:none;padding:0 2px;white-space:nowrap;z-index:15;caret-color:var(--accent);border-radius:1px;transition:background .15s,border-color .15s,color .15s;overflow:visible;pointer-events:all;font-family:sans-serif}
 .pe-native-text:hover{border-color:rgba(255,99,51,.3);background:rgba(255,99,51,.04)}
+/* Select tool: PDF text can be picked (outlined) but not typed into; typing needs the Text tool */
+#pe-canvas-col.pe-mode-select .pe-native-text{cursor:default}
+#pe-canvas-col.pe-mode-place .pe-native-text{cursor:crosshair}
+#pe-canvas-col.pe-mode-place .pe-native-text:hover{border-color:transparent;background:transparent}
+.pe-native-text.nt-selected{border-color:var(--accent)!important;background:rgba(255,99,51,.08);box-shadow:0 0 0 1px rgba(255,99,51,.25)}
+/* text that the PDF holds but does not show (hidden, white, or covered): never clickable */
+.pe-native-text.nt-hidden:not(.nt-edited){pointer-events:none!important;border-color:transparent!important;background:transparent!important}
 /* --native-bg is sampled from the original page around each line. This avoids
    a white patch when text is replaced over a coloured CV header. */
 .pe-native-text.active,.pe-native-text:focus{color:var(--native-color,#000);background:var(--native-bg,#fff);border-color:var(--accent);box-shadow:0 0 0 1px rgba(255,99,51,.28);z-index:20}
@@ -1254,7 +1261,7 @@ function drawShape(container, obj){
 function attachLayerEvents(layer, pageNum){
   layer.addEventListener('mousedown', function(e){
     /* with Images (or Sign) on, a click on a PDF text line places the picture there instead of editing the line */
-    var _onLine = e.target.classList && e.target.classList.contains('pe-native-text') && (PE_STATE.activeTool === 'image' || PE_STATE.activeTool === 'sign');
+    var _onLine = e.target.classList && e.target.classList.contains('pe-native-text') && PE_STATE.activeTool !== 'select' && PE_STATE.activeTool !== 'text';
     if(e.target === layer || e.target.classList.contains('obj-layer') || _onLine){
       if(PE_STATE.activeTool === 'draw'){
         startFreeDrawing(layer, pageNum, e);
@@ -1269,6 +1276,7 @@ function attachLayerEvents(layer, pageNum){
       } else {
         deselectAll();
         hideCtxPanel();
+        _ntClearSelected();
       }
     }
   });
@@ -1316,6 +1324,7 @@ function createObjectAt(pageNum, x, y, e){
   pushHistory();
   renderObjects(pageNum);
   selectObj(pageNum, obj.id);
+  if(obj.type === 'signature') _peShowPicturePanel(pageNum, obj);
   if(obj.type === 'text' || obj.type === 'annotate'){
     setTimeout(function(){
       var el = PE_STATE.objLayers[pageNum] && PE_STATE.objLayers[pageNum].querySelector('[data-obj-id="'+obj.id+'"] .obj-inner');
@@ -1499,6 +1508,7 @@ function showCtxPanel(pageNum, objId, e){
   else if(obj.type === 'whiteout') buildWhiteoutCtxRows(frag, obj, pageNum);
   else if(obj.type === 'link') buildLinkCtxRows(frag, obj, pageNum);
   else if(obj.type === 'form') buildFormCtxRows(frag, obj, pageNum);
+  else if(_peFreeMove(obj)) buildRepeatCtxRows(frag, obj, pageNum);
 
   // Coord row
   var cr = document.createElement('div'); cr.className = 'ctx-row';
@@ -1572,6 +1582,73 @@ document.addEventListener('mousemove', function(e){
 });
 document.addEventListener('mouseup', function(){ PE_STATE.ctxPanelDragging = false; });
 
+/* ── Repeat a logo or signature on other pages, at the same spot ── */
+function _peParsePages(txt, n){
+  var out = {};
+  String(txt || '').split(/[,\s]+/).forEach(function(part){
+    if(!part) return;
+    var m = part.match(/^(\d+)(?:-(\d+))?$/); if(!m) return;
+    var a = +m[1], b = m[2] ? +m[2] : a; if(a > b){ var t = a; a = b; b = t; }
+    for(var i = Math.max(1, a); i <= Math.min(n, b); i++) out[i] = true;
+  });
+  return Object.keys(out).map(Number).sort(function(x, y){ return x - y; });
+}
+function _peRepeatObj(pageNum, obj, pages){
+  var src = _pePageSize(pageNum), done = 0;
+  obj.group = obj.group || uid();
+  pages.forEach(function(pg){
+    if(pg === pageNum || !PE_STATE.pageWrappers[pg]) return;
+    var dst = _pePageSize(pg), k = dst.w / src.w;   /* same place and size relative to the page */
+    var list = getPageObjects(pg);
+    for(var i = list.length - 1; i >= 0; i--) if(list[i].group === obj.group) list.splice(i, 1);   /* no double copies */
+    var c = JSON.parse(JSON.stringify(obj));
+    c.id = uid(); c.w = Math.round(obj.w * k * 100) / 100; c.h = Math.round(obj.h * k * 100) / 100;
+    c.x = Math.round(Math.min(Math.max(0, obj.x / src.w * dst.w), Math.max(0, dst.w - c.w)) * 100) / 100;
+    c.y = Math.round(Math.min(Math.max(0, obj.y / src.h * dst.h), Math.max(0, dst.h - c.h)) * 100) / 100;
+    list.push(c); renderObjects(pg); done++;
+  });
+  if(done) pushHistory();
+  return done;
+}
+function _peRemoveCopies(pageNum, obj){
+  if(!obj.group) return 0;
+  var n = 0;
+  Object.keys(PE_STATE.objects).forEach(function(pg){
+    pg = +pg; if(pg === pageNum) return;
+    var list = PE_STATE.objects[pg] || [], before = list.length;
+    PE_STATE.objects[pg] = list.filter(function(o){ return o.group !== obj.group; });
+    if(PE_STATE.objects[pg].length !== before){ n += before - PE_STATE.objects[pg].length; renderObjects(pg); }
+  });
+  if(n) pushHistory();
+  return n;
+}
+function buildRepeatCtxRows(frag, obj, pageNum){
+  var label = obj.type === 'signature' ? 'signature' : 'image';
+  var h = mk('div', 'ctx-row'); h.innerHTML = '<span style="font-size:12px;font-weight:700;color:var(--text)">Same spot on other pages</span>'; frag.appendChild(h);
+  var r1 = mk('div', 'ctx-row');
+  var all = mk('button', 'ctx-btn'); all.textContent = 'All pages (' + PE_STATE.numPages + ')';
+  all.onclick = function(){ var p = []; for(var i = 1; i <= PE_STATE.numPages; i++) p.push(i); var n = _peRepeatObj(pageNum, obj, p); toast(n ? 'Added this ' + label + ' to ' + n + ' more page' + (n === 1 ? '' : 's') : 'This PDF has one page'); };
+  r1.appendChild(all);
+  var rm = mk('button', 'ctx-btn'); rm.textContent = 'Remove copies';
+  rm.onclick = function(){ var n = _peRemoveCopies(pageNum, obj); toast(n ? 'Removed ' + n + ' cop' + (n === 1 ? 'y' : 'ies') : 'No copies on other pages'); };
+  r1.appendChild(rm);
+  frag.appendChild(r1);
+  var r2 = mk('div', 'ctx-row');
+  var inp = mk('input', ''); inp.type = 'text'; inp.placeholder = 'Pages, e.g. 2-5, 8'; inp.setAttribute('aria-label', 'Pages to add it to');
+  inp.style.cssText = 'flex:1;min-width:0;height:28px;padding:0 8px;border:1px solid var(--border2);background:var(--surface3);color:var(--text);border-radius:5px;font-size:12px';
+  var go = mk('button', 'ctx-btn'); go.textContent = 'Add';
+  go.onclick = function(){
+    var p = _peParsePages(inp.value, PE_STATE.numPages).filter(function(x){ return x !== pageNum; });
+    if(!p.length){ toast('Type page numbers from 1 to ' + PE_STATE.numPages + ', like 2-5, 8'); inp.focus(); return; }
+    var n = _peRepeatObj(pageNum, obj, p); toast('Added to page' + (n === 1 ? ' ' : 's ') + p.join(', '));
+  };
+  inp.addEventListener('keydown', function(e){ e.stopPropagation(); if(e.key === 'Enter') go.click(); });
+  r2.appendChild(inp); r2.appendChild(go); frag.appendChild(r2);
+}
+/* after a logo or signature is placed, open its panel so the repeat option is right there */
+function _peShowPicturePanel(pageNum, obj){
+  setTimeout(function(){ if(PE_STATE.selectedObj && PE_STATE.selectedObj.id === obj.id) showCtxPanel(pageNum, obj.id, {clientX:0, clientY:0}); }, 60);
+}
 function updateCtxCoords(obj){
   var xf = ctxPanel.querySelector('#ctx-x');
   var yf = ctxPanel.querySelector('#ctx-y');
@@ -1963,6 +2040,33 @@ function _buildNativeTextRuns(textContent){
   return runs;
 }
 
+/* true when the PDF really paints this line: some pixels in its box differ from the paper.
+   Hidden text (invisible mode, white on white, or under a white box) has no ink, so it gets no edit box. */
+function _ntHasInk(pageNum, rec, vp){
+  try{
+    var cv = PE_STATE.pageCanvases[pageNum]; if(!cv) return true;
+    var s = PE_STATE.scale, p = vp.convertToViewportPoint(rec.origX, rec.origY), fs = rec.origFontSize * s;
+    var x = Math.max(0, Math.floor(p[0])), y = Math.max(0, Math.floor(p[1] - fs * 0.85));
+    var w = Math.min(cv.width - x, Math.ceil(Math.max(2, rec.origWidth * s))), h = Math.min(cv.height - y, Math.ceil(fs * 1.05));
+    if(w < 2 || h < 2) return true;
+    var d = cv.getContext('2d').getImageData(x, y, w, h).data, bg = (rec.backgroundColor.match(/\d+/g) || [255,255,255]).map(Number), ink = 0;
+    for(var i = 0; i < d.length; i += 4){
+      if(Math.abs(d[i]-bg[0]) + Math.abs(d[i+1]-bg[1]) + Math.abs(d[i+2]-bg[2]) > 90) ink++;
+    }
+    return ink >= Math.max(3, w * h * 0.002);
+  }catch(e){ return true; }
+}
+function _ntSyncMode(){
+  var t = PE_STATE.activeTool;
+  var c = document.getElementById('pe-canvas-col');
+  if(c){ c.classList.toggle('pe-mode-select', t === 'select'); c.classList.toggle('pe-mode-place', t !== 'select' && t !== 'text'); }
+  document.querySelectorAll('.pe-native-text').forEach(function(o){
+    var ed = t === 'text' && !o.classList.contains('nt-hidden') ? 'true' : 'false';
+    if(o.contentEditable !== ed) o.contentEditable = ed;
+    if(t !== 'select') o.classList.remove('nt-selected');
+  });
+}
+function _ntClearSelected(){ document.querySelectorAll('.pe-native-text.nt-selected').forEach(function(o){ o.classList.remove('nt-selected'); }); }
 function _sampleNativeBackground(pageNum, rec){
   var canvas=PE_STATE.pageCanvases[pageNum];
   if(!canvas) return '#ffffff';
@@ -2049,6 +2153,7 @@ function extractNativeText(pageNum, page, vp){
         color: prev ? (prev.color || prev.origColor || '#000000') : '#000000',
         backgroundColor: prev ? (prev.backgroundColor || '#ffffff') : '#ffffff',
         fontChoice: prev ? prev.fontChoice : undefined,
+        hidden: prev ? !!prev.hidden : undefined,
         deleted: prev ? !!prev.deleted : false
       };
       var rec = PE_STATE.nativeTextEdits[pageNum][idx];
@@ -2064,6 +2169,7 @@ function extractNativeText(pageNum, page, vp){
           rec.origColor='#ffffff'; rec.color='#ffffff';
         }
       }
+      if(rec.hidden === undefined) rec.hidden = !_ntHasInk(pageNum, rec, vp);
 
       var overlay = document.createElement('div');
       overlay.className = 'pe-native-text';
@@ -2073,7 +2179,8 @@ function extractNativeText(pageNum, page, vp){
         var wasEdited = _nativeEditChanged(rec);
         if(wasEdited) overlay.classList.add('nt-edited');
       }
-      overlay.contentEditable = 'true';
+      if(rec.hidden) overlay.classList.add('nt-hidden');
+      overlay.contentEditable = (PE_STATE.activeTool === 'text' && !rec.hidden) ? 'true' : 'false';
       overlay.spellcheck = false;
       overlay.textContent = rec.newText;
       overlay.dataset.ntIdx = idx;
@@ -2104,8 +2211,17 @@ function extractNativeText(pageNum, page, vp){
          trigger createObjectAt() when using the text tool — this was the duplication bug */
       overlay.addEventListener('mousedown', function(e){
         /* Images / Sign: let the click through so the picture lands here (the layer handler places it) */
-        if(PE_STATE.activeTool === 'image' || PE_STATE.activeTool === 'sign'){ e.preventDefault(); return; }
+        var _t = PE_STATE.activeTool;
+        /* Images, Sign, Cover, Shapes…: let the click through so the new item lands here (the layer handler places it) */
+        if(_t !== 'select' && _t !== 'text'){ e.preventDefault(); return; }
         e.stopPropagation();
+        /* Select: only mark the line, no typing */
+        if(_t === 'select'){
+          e.preventDefault();
+          if(document.activeElement && document.activeElement.blur && document.activeElement !== document.body) document.activeElement.blur();
+          deselectAll(); hideCtxPanel(); _ntClearSelected();
+          overlay.classList.add('nt-selected');
+        }
       });
       overlay.addEventListener('focus', function(){
         overlay.classList.add('active');
@@ -2612,6 +2728,7 @@ document.getElementById('sig-apply').addEventListener('click', function(){
   selectObj(_sigPendingPage, obj.id);
   toast(_ini ? 'Initials inserted' : 'Signature inserted');
   if(PE_STATE.activeTool === 'sign') renderSubToolbar && renderSubToolbar('sign');
+  _peShowPicturePanel(_sigPendingPage, obj);
 });
 /* saved signatures and initials: kept only in this browser (localStorage), never uploaded */
 var SIG_STORE = 'pd-sigs-v1';
@@ -2681,6 +2798,7 @@ document.getElementById('img-file-hidden').addEventListener('change', function(e
       setActiveTool('select');
       renderObjects(_imgPendingPage);
       selectObj(_imgPendingPage, obj.id);
+      _peShowPicturePanel(_imgPendingPage, obj);
       toast('Image added: drag to move it, pull a corner to resize');
     };
     imgEl.src = dataUrl;
@@ -2697,7 +2815,9 @@ function setActiveTool(tool){
   document.querySelectorAll('.tool-btn[data-tool]').forEach(function(b){
     b.classList.toggle('active', b.dataset.tool === tool);
   });
-  col.style.cursor = (tool==='draw'||tool!=='select') ? 'crosshair' : 'default';
+  col.style.cursor = tool === 'select' ? 'default' : (tool === 'text' ? 'text' : 'crosshair');
+  if(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('pe-native-text')) document.activeElement.blur();
+  _ntSyncMode();
   renderSubToolbar(tool);
   hideCtxPanel();
 }
@@ -2813,7 +2933,7 @@ function renderSubToolbar(tool){
     bar.innerHTML = '<span style="font-size:12px;color:var(--text2)">Click anywhere on the page to choose and insert an image</span>';
     bar.classList.add('visible');
   } else if(tool === 'select'){
-    bar.innerHTML = '<span style="font-size:12px;color:var(--text2)">Click objects to select &amp; move &nbsp;|&nbsp; Drag handles to resize &nbsp;|&nbsp; Del to delete &nbsp;|&nbsp; Ctrl+Z undo &nbsp;|&nbsp; <b style="color:var(--accent)">Ctrl+F</b> Find &amp; Replace text</span>';
+    bar.innerHTML = '<span style="font-size:12px;color:var(--text2)">Click objects to select &amp; move &nbsp;|&nbsp; Use <b>Text</b> to edit PDF text &nbsp;|&nbsp; Drag handles to resize &nbsp;|&nbsp; Del to delete &nbsp;|&nbsp; Ctrl+Z undo &nbsp;|&nbsp; <b style="color:var(--accent)">Ctrl+F</b> Find &amp; Replace text</span>';
     bar.classList.add('visible');
   }
 }
