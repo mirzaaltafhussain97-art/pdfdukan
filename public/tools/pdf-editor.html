@@ -122,12 +122,11 @@ body{overflow-y:auto}
 /* Drop zone */
 #pe-drop-zone{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;border:2px dashed var(--border2);border-radius:14px;background:var(--surface2);cursor:pointer;transition:all .2s;text-align:center;padding:36px 20px 10px;box-sizing:border-box}
 .pe-intro{width:100%;max-width:860px;margin:0 auto}
+#pe-shell.pe-empty .pe-intro{max-width:860px;padding-top:14px}
+.pe-intro .hero-chips{margin-top:10px}
 .tool-hero.crop-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);text-align:left;align-items:center;gap:22px}
 .tool-hero.crop-hero .tool-hero-copy{position:relative;z-index:1}
 .tool-hero.crop-hero .tool-hero-icon{margin:0 0 8px;width:52px;height:52px;font-size:24px}
-.pe-intro .tool-hero{padding:16px 22px;margin-bottom:12px}
-.pe-intro .tool-hero h1{font-size:23px;margin-bottom:6px;line-height:1.25}
-.pe-intro .tool-hero-copy>p{font-size:14px;line-height:1.55;margin:6px 0 10px}
 .pe-chips{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:0;padding:0;position:relative;z-index:1}
 .pe-chips li{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--card);border:1px solid var(--border);font-size:11.5px;white-space:nowrap;font-weight:600;color:var(--text-2)}
 .pe-chips li::before{content:'';width:12px;height:12px;background:no-repeat center/12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2316a34a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E")}
@@ -143,7 +142,7 @@ body{overflow-y:auto}
 #pe-drop-zone .dz-hint{margin-bottom:12px}
 #pe-drop-zone .dz-limit{margin-top:10px}
 .tool-hero.crop-hero .tool-feature-visual{display:block;width:100%;max-height:160px;object-fit:contain;position:relative;z-index:1}
-#pe-shell:not(.pe-empty) .pe-intro>.tool-hero{display:none}
+#pe-shell:not(.pe-empty) .pe-intro>.tool-hero,#pe-shell:not(.pe-empty) .pe-intro>.pe-crumb{display:none}
 @media(max-width:720px){.tool-hero.crop-hero{grid-template-columns:1fr;text-align:center}.tool-hero.crop-hero .tool-hero-icon{margin:0 auto 14px}.tool-hero.crop-hero .tool-feature-visual{max-height:170px}}
 /* before a PDF is open the page stays simple: only the drop area, no editor bars */
 #pe-shell.pe-empty{height:auto;overflow:visible;min-height:0}
@@ -204,6 +203,21 @@ body{overflow-y:auto}
 .resize-handle.br{bottom:-5px;right:-5px;cursor:se-resize}
 .resize-handle.bm{bottom:-5px;left:50%;transform:translateX(-50%);cursor:s-resize}
 .resize-handle.rm{right:-5px;top:50%;transform:translateY(-50%);cursor:e-resize}
+/* Added objects sit above the clickable PDF text lines, so a logo placed next to text can still be grabbed */
+.pe-obj{z-index:17}
+.pe-obj.selected{z-index:23}
+.pe-obj-image,.pe-obj-signature{z-index:22;touch-action:none}
+.pe-obj-image img,.pe-obj-signature img{-webkit-user-drag:none;user-select:none;pointer-events:none}
+.pe-obj-image .resize-handle,.pe-obj-signature .resize-handle{width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.pe-obj-image:not(.selected) .resize-handle,.pe-obj-signature:not(.selected) .resize-handle{display:none}
+.pe-obj-image.selected .obj-border,.pe-obj-signature.selected .obj-border{outline:1.5px dashed var(--accent);box-shadow:none}
+.resize-handle.tl{top:-7px;left:-7px;cursor:nwse-resize}
+.resize-handle.tr{top:-7px;right:-7px;cursor:nesw-resize}
+.resize-handle.bl{bottom:-7px;left:-7px;cursor:nesw-resize}
+.pe-obj-image .resize-handle.br,.pe-obj-signature .resize-handle.br{bottom:-7px;right:-7px;cursor:nwse-resize}
+@media(pointer:coarse){.pe-obj-image .resize-handle,.pe-obj-signature .resize-handle{width:22px;height:22px}.resize-handle.tl{top:-11px;left:-11px}.resize-handle.tr{top:-11px;right:-11px}.resize-handle.bl{bottom:-11px;left:-11px}.pe-obj-image .resize-handle.br,.pe-obj-signature .resize-handle.br{bottom:-11px;right:-11px}}
+.pe-obj-size{position:absolute;left:50%;top:100%;transform:translate(-50%,8px);background:rgba(0,0,0,.75);color:#fff;font:600 11px/1 Arial,sans-serif;padding:4px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;display:none;z-index:30}
+.pe-obj.resizing .pe-obj-size{display:block}
 
 /* ── FLOATING CONTEXT PANEL ───────────────────────────────── */
 #pe-ctx-panel{position:fixed;z-index:800;background:var(--surface);border:1px solid var(--border2);border-radius:10px;box-shadow:0 8px 40px rgba(0,0,0,.7);padding:10px;display:none;min-width:290px;max-width:330px}
@@ -445,8 +459,10 @@ body{overflow-y:auto}
       <div class="nav-dropdown legal" role="menu">
         <a href="../about.html"   class="nd-link"><span class="nd-link-icon">&#127970;</span><div class="nd-link-body"><div class="nd-link-name">About Us</div></div></a>
         <a href="../privacy.html" class="nd-link"><span class="nd-link-icon">&#128274;</span><div class="nd-link-body"><div class="nd-link-name">Privacy Policy</div></div></a>
-        <a href="../terms.html"   class="nd-link"><span class="nd-link-icon">&#128203;</span><div class="nd-link-body"><div class="nd-link-name">Terms of Service</div></div></a>
+        <a href="../terms.html"   class="nd-link"><span class="nd-link-icon">&#128203;</span><div class="nd-link-body"><div class="nd-link-name">Terms of Service</div></div></a><a href="../disclaimer.html" class="nd-link"><span class="nd-link-icon">&#128203;</span><div class="nd-link-body"><div class="nd-link-name">Disclaimer</div></div></a>
         <a href="../cookies.html" class="nd-link"><span class="nd-link-icon">&#127850;</span><div class="nd-link-body"><div class="nd-link-name">Cookie Policy</div></div></a>
+        <div class="nd-divider"></div>
+        <a href="../sitemap.xml"  class="nd-link"><span class="nd-link-icon">&#128506;&#65039;</span><div class="nd-link-body"><div class="nd-link-name">Sitemap</div></div></a>
       </div>
     </div>
   </nav>
@@ -545,16 +561,22 @@ body{overflow-y:auto}
     <div id="pe-thumbs-col"></div>
     <div id="pe-canvas-col">
       <div class="pe-intro">
+        <nav class="pe-crumb" aria-label="Breadcrumb" style="font-size:12px;color:var(--text-3);margin-bottom:16px">
+          <a href="/" style="color:var(--text-3)">Home</a> ›
+          <a href="../tools.html" style="color:var(--text-3)">Tools</a> ›
+          <span>PDF Editor</span>
+        </nav>
         <div class="tool-hero crop-hero" id="pe-hero">
           <div class="tool-hero-copy">
             <div class="tool-hero-icon" style="background:linear-gradient(135deg,#e8562a,#ff8a5c)">&#9998;&#65039;</div>
             <h1>Online PDF Editor Free – No Sign Up, No Watermark</h1>
             <p>Click any line to retype it, add text, images, links and signatures, fill forms, then download a clean PDF that stays sharp and searchable.</p>
-            <ul class="pe-chips"><li>Free</li><li>No sign-up</li><li>No watermark</li><li>Files stay on your device</li></ul>
+            <ul class="hero-chips"><li>Free</li><li>No sign-up</li><li>No watermark</li><li>Files stay on your device</li></ul>
           </div>
           <img class="tool-feature-visual" src="../images/pdf-editor.svg" width="720" height="420" decoding="async" alt="PDF page with a retyped text line, a signature and a link box in the PDFdukan online editor">
         </div>
         <div class="tool-card">
+          <h3><span class="tc-icon">&#128194;</span> Add PDF File</h3>
           <div id="pe-drop-zone" tabindex="0" role="button" aria-label="Choose a PDF to edit">
             <div class="dz-icon">&#128196;</div>
             <div class="dz-title">Drop a PDF here or click to browse</div>
@@ -784,7 +806,7 @@ function getPageObjects(pg){
    HISTORY
 ============================================================ */
 function pushHistory(){
-  var snap = JSON.stringify({objects:PE_STATE.objects,nativeTextEdits:PE_STATE.nativeTextEdits});
+  var snap = JSON.stringify({objects:PE_STATE.objects,nativeTextEdits:PE_STATE.nativeTextEdits,scale:PE_STATE.scale});
   if(PE_STATE.historyIdx < PE_STATE.history.length - 1){
     PE_STATE.history = PE_STATE.history.slice(0, PE_STATE.historyIdx + 1);
   }
@@ -799,6 +821,7 @@ function undo(){
   PE_STATE.historyIdx--;
   var snap = JSON.parse(PE_STATE.history[PE_STATE.historyIdx]);
   PE_STATE.objects = snap.objects || snap;
+  if(snap.scale) _peScaleObjects(PE_STATE.objects, PE_STATE.scale / snap.scale);
   PE_STATE.nativeTextEdits = snap.nativeTextEdits || {};
   rerenderAllPages();
   updateUndoRedo();
@@ -810,6 +833,7 @@ function redo(){
   PE_STATE.historyIdx++;
   var snap = JSON.parse(PE_STATE.history[PE_STATE.historyIdx]);
   PE_STATE.objects = snap.objects || snap;
+  if(snap.scale) _peScaleObjects(PE_STATE.objects, PE_STATE.scale / snap.scale);
   PE_STATE.nativeTextEdits = snap.nativeTextEdits || {};
   rerenderAllPages();
   updateUndoRedo();
@@ -1067,6 +1091,8 @@ function renderObj(layer, obj, pageNum){
     layer.appendChild(el);
     attachObjEvents(el, obj, pageNum);
   }
+  /* undo/redo rebuild the object list, so the element must always point at the current object */
+  el._peObj = obj;
   el.style.left = obj.x + 'px';
   el.style.top  = obj.y + 'px';
   el.style.width  = obj.w + 'px';
@@ -1100,8 +1126,8 @@ function renderObj(layer, obj, pageNum){
     var imgInner = el.querySelector('.obj-inner');
     if(imgInner){
       var img = imgInner.querySelector('img');
-      if(!img){ img = document.createElement('img'); imgInner.appendChild(img); }
-      img.src = obj.src || '';
+      if(!img){ img = document.createElement('img'); img.draggable = false; img.alt = ''; imgInner.appendChild(img); }
+      if(img.getAttribute('src') !== (obj.src || '')) img.src = obj.src || '';
     }
   }
   if(obj.type === 'shape'){
@@ -1152,12 +1178,15 @@ function buildObjElement(obj){
     inner.spellcheck = false;
   }
 
-  ['br','bm','rm'].forEach(function(dir){
+  /* pictures get four corner handles that keep their shape (Shift = free stretch) */
+  var _pic = obj.type === 'image' || obj.type === 'signature';
+  (_pic ? ['tl','tr','bl','br'] : ['br','bm','rm']).forEach(function(dir){
     var h = document.createElement('div');
     h.className = 'resize-handle ' + dir;
     h.dataset.dir = dir;
     el.appendChild(h);
   });
+  if(_pic){ var sz = document.createElement('div'); sz.className = 'pe-obj-size'; el.appendChild(sz); }
 
   if(obj.type === 'link'){
     var lbl = document.createElement('div');
@@ -1224,10 +1253,15 @@ function drawShape(container, obj){
 ============================================================ */
 function attachLayerEvents(layer, pageNum){
   layer.addEventListener('mousedown', function(e){
-    if(e.target === layer || e.target.classList.contains('obj-layer')){
+    /* with Images (or Sign) on, a click on a PDF text line places the picture there instead of editing the line */
+    var _onLine = e.target.classList && e.target.classList.contains('pe-native-text') && (PE_STATE.activeTool === 'image' || PE_STATE.activeTool === 'sign');
+    if(e.target === layer || e.target.classList.contains('obj-layer') || _onLine){
       if(PE_STATE.activeTool === 'draw'){
         startFreeDrawing(layer, pageNum, e);
       } else if(PE_STATE.activeTool !== 'select'){
+        /* placing something new must not also start editing a nearby PDF text line */
+        e.preventDefault();
+        if(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('pe-native-text')) document.activeElement.blur();
         var rect = layer.getBoundingClientRect();
         var x = Math.round(e.clientX - rect.left);
         var y = Math.round(e.clientY - rect.top);
@@ -1293,12 +1327,20 @@ function createObjectAt(pageNum, x, y, e){
 /* ============================================================
    OBJECT EVENTS
 ============================================================ */
+/* images and signatures can be moved and resized whatever tool is on, like other editors */
+function _peFreeMove(obj){ return obj.type === 'image' || obj.type === 'signature'; }
 function attachObjEvents(el, obj, pageNum){
-  el.addEventListener('mousedown', function(e){
+  el.addEventListener('pointerdown', function(e){
+    obj = el._peObj || obj;
     e.stopPropagation();
     if(obj.type === 'draw') return;
-    if(PE_STATE.activeTool === 'select' || e.altKey){
+    if(e.button > 0) return;
+    /* save a pending arrow-key nudge first, so Undo steps back one change at a time */
+    if(window._peNudgeT){ clearTimeout(window._peNudgeT); window._peNudgeT = 0; pushHistory(); }
+    if(PE_STATE.activeTool === 'select' || e.altKey || _peFreeMove(obj)){
+      if(_peFreeMove(obj)){ e.preventDefault(); hideCtxPanel(); }
       if(e.target.classList.contains('resize-handle')){
+        selectObj(pageNum, obj.id);
         startResize(e, el, obj, pageNum, e.target.dataset.dir);
         return;
       }
@@ -1307,9 +1349,11 @@ function attachObjEvents(el, obj, pageNum){
     }
   });
   el.addEventListener('click', function(e){
+    obj = el._peObj || obj;
     e.stopPropagation();
     if(obj.type === 'draw') return;
-    if(PE_STATE.activeTool === 'select'){
+    if(PE_STATE.activeTool === 'select' || _peFreeMove(obj)){
+      if(_peFreeMove(obj) && Date.now() - (PE_STATE._peMovedAt || 0) < 350){ selectObj(pageNum, obj.id); return; }
       selectObj(pageNum, obj.id);
       showCtxPanel(pageNum, obj.id, e);
     }
@@ -1318,6 +1362,7 @@ function attachObjEvents(el, obj, pageNum){
     var inner = el.querySelector('.obj-inner');
     if(inner){
       inner.addEventListener('input', function(){
+        obj = el._peObj || obj;
         obj.text = inner.innerText;
         reflowNeighbors(pageNum, obj);
       });
@@ -1327,51 +1372,90 @@ function attachObjEvents(el, obj, pageNum){
   }
 }
 
+function _pePageSize(pageNum){
+  var w = PE_STATE.pageWrappers[pageNum];
+  return w ? {w:w.offsetWidth, h:w.offsetHeight} : {w:1e6, h:1e6};
+}
+/* follow one pointer (mouse, pen or finger) until it is let go */
+function _peTrack(e, onMove, onEnd){
+  var id = e.pointerId;
+  function mv(me){ if(id !== undefined && me.pointerId !== id) return; me.preventDefault(); onMove(me); }
+  function up(me){ if(id !== undefined && me.pointerId !== id) return;
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+    onEnd(me); }
+  document.addEventListener('pointermove', mv, {passive:false});
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+
 function startDrag(e, el, obj, pageNum){
   if(PE_STATE.isDragging) return;
   PE_STATE.isDragging = true;
   var startMx = e.clientX, startMy = e.clientY;
-  var startOx = obj.x, startOy = obj.y;
-  function onMove(me){
+  var startOx = obj.x, startOy = obj.y, moved = false;
+  var pg = _pePageSize(pageNum), keepIn = _peFreeMove(obj);
+  _peTrack(e, function(me){
     var dx = me.clientX - startMx;
     var dy = me.clientY - startMy;
-    obj.x = Math.max(0, startOx + dx);
-    obj.y = Math.max(0, startOy + dy);
+    if(!moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;   /* a click is not a move */
+    moved = true;
+    var nx = startOx + dx, ny = startOy + dy;
+    /* pictures stay on the page; other objects keep the old rule (not past the top or left edge) */
+    nx = keepIn ? Math.min(Math.max(0, nx), Math.max(0, pg.w - obj.w)) : Math.max(0, nx);
+    ny = keepIn ? Math.min(Math.max(0, ny), Math.max(0, pg.h - obj.h)) : Math.max(0, ny);
+    obj.x = Math.round(nx * 100) / 100;
+    obj.y = Math.round(ny * 100) / 100;
     el.style.left = obj.x + 'px';
     el.style.top  = obj.y + 'px';
     updateCtxCoords(obj);
-  }
-  function onUp(){
+  }, function(){
     PE_STATE.isDragging = false;
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
-    pushHistory();
+    if(moved){ pushHistory(); PE_STATE._peMovedAt = Date.now(); }
     updateCtxCoords(obj);
-  }
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  });
 }
 
 function startResize(e, el, obj, pageNum, dir){
   e.preventDefault(); e.stopPropagation();
   var startMx = e.clientX, startMy = e.clientY;
-  var startW = obj.w, startH = obj.h;
-  function onMove(me){
-    var dx = me.clientX - startMx;
-    var dy = me.clientY - startMy;
-    if(dir === 'br' || dir === 'rm') obj.w = Math.max(40, startW + dx);
-    if(dir === 'br' || dir === 'bm') obj.h = Math.max(16, startH + dy);
+  var x0 = obj.x, y0 = obj.y, startW = obj.w, startH = obj.h, ratio = startW / Math.max(1, startH);
+  var pic = _peFreeMove(obj), pg = _pePageSize(pageNum);
+  var east = dir === 'br' || dir === 'tr' || dir === 'rm', west = dir === 'bl' || dir === 'tl';
+  var south = dir === 'br' || dir === 'bl' || dir === 'bm', north = dir === 'tl' || dir === 'tr';
+  var corner = (east || west) && (south || north);
+  var minW = pic ? 12 : 40, minH = pic ? 12 : 16, label = el.querySelector('.pe-obj-size'), changed = false;
+  el.classList.add('resizing');
+  _peTrack(e, function(me){
+    var dx = me.clientX - startMx, dy = me.clientY - startMy;
+    var w = startW, h = startH;
+    if(east) w = startW + dx; if(west) w = startW - dx;
+    if(south) h = startH + dy; if(north) h = startH - dy;
+    if(pic && corner && !me.shiftKey){
+      /* keep the picture's shape: follow whichever side moved more */
+      var s = Math.abs(w / startW - 1) >= Math.abs(h / startH - 1) ? w / startW : h / startH;
+      w = startW * s; h = startH * s;
+      if(w < minW){ w = minW; h = w / ratio; } if(h < minH){ h = minH; w = h * ratio; }
+      /* do not grow past the page edge on the sides being dragged */
+      var maxW = east ? pg.w - x0 : x0 + startW, maxH = south ? pg.h - y0 : y0 + startH;
+      if(w > maxW){ w = maxW; h = w / ratio; } if(h > maxH){ h = maxH; w = h * ratio; }
+    } else {
+      w = Math.max(minW, w); h = Math.max(minH, h);
+    }
+    w = Math.round(w * 100) / 100; h = Math.round(h * 100) / 100;
+    obj.w = w; obj.h = h;
+    if(west) obj.x = Math.round((x0 + startW - w) * 100) / 100;
+    if(north) obj.y = Math.round((y0 + startH - h) * 100) / 100;
+    el.style.left = obj.x + 'px'; el.style.top = obj.y + 'px';
     el.style.width  = obj.w + 'px';
     el.style.height = obj.h + 'px';
+    changed = true;
+    if(label){ var k = 25.4 / 72 / PE_STATE.scale; label.textContent = (obj.w * k).toFixed(0) + ' × ' + (obj.h * k).toFixed(0) + ' mm'; }
     if(obj.type === 'shape'){ var si = el.querySelector('.obj-inner'); if(si) drawShape(si, obj); }
-  }
-  function onUp(){
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
-    pushHistory();
-  }
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  }, function(){
+    el.classList.remove('resizing');
+    if(changed) pushHistory();
+    updateCtxCoords(obj);
+  });
 }
 
 function selectObj(pageNum, objId){
@@ -1441,7 +1525,16 @@ function showCtxPanel(pageNum, objId, e){
   frag.appendChild(dr);
 
   body.appendChild(frag);
-  positionCtxPanel(e.clientX, e.clientY);
+  /* for a picture, open the panel beside it so it never hides the corner handles */
+  var _oEl = _peFreeMove(obj) && PE_STATE.objLayers[pageNum] && PE_STATE.objLayers[pageNum].querySelector('[data-obj-id="'+obj.id+'"]');
+  if(_oEl){
+    var _r = _oEl.getBoundingClientRect(), _pw = 330, _ph = 240;
+    var _l = _r.right + 18, _t = _r.top;
+    if(_l + _pw > window.innerWidth - 10) _l = _r.left - _pw - 18;
+    if(_l < 4){ _l = Math.min(Math.max(4, _r.left), window.innerWidth - _pw - 4); _t = _r.bottom + 18; if(_t + _ph > window.innerHeight - 10) _t = _r.top - _ph - 18; }
+    ctxPanel.style.left = Math.max(4, _l) + 'px';
+    ctxPanel.style.top = Math.max(4, Math.min(_t, window.innerHeight - _ph - 10)) + 'px';
+  } else positionCtxPanel(e.clientX, e.clientY);
   ctxPanel.classList.add('visible');
 }
 
@@ -1654,6 +1747,20 @@ document.addEventListener('keydown', function(e){
   if((e.ctrlKey && e.key==='y')||(e.ctrlKey && e.shiftKey && e.key==='Z')){ e.preventDefault(); redo(); }
   if(e.ctrlKey && e.key==='d' && PE_STATE.selectedObj){ e.preventDefault(); duplicateObj(PE_STATE.selectedObj.pageNum, PE_STATE.selectedObj.id); }
   if(e.key==='Escape'){ deselectAll(); hideCtxPanel(); }
+  /* arrow keys nudge the selected picture: 1 px, or 10 px with Shift */
+  if(!inInput && PE_STATE.selectedObj && /^Arrow(Left|Right|Up|Down)$/.test(e.key)){
+    var _so = findObj(PE_STATE.selectedObj.pageNum, PE_STATE.selectedObj.id);
+    if(_so && _peFreeMove(_so)){
+      e.preventDefault();
+      var _st = e.shiftKey ? 10 : 1, _pg = _pePageSize(PE_STATE.selectedObj.pageNum);
+      if(e.key === 'ArrowLeft') _so.x -= _st; if(e.key === 'ArrowRight') _so.x += _st;
+      if(e.key === 'ArrowUp') _so.y -= _st; if(e.key === 'ArrowDown') _so.y += _st;
+      _so.x = Math.min(Math.max(0, _so.x), Math.max(0, _pg.w - _so.w));
+      _so.y = Math.min(Math.max(0, _so.y), Math.max(0, _pg.h - _so.h));
+      renderObjects(PE_STATE.selectedObj.pageNum); updateCtxCoords(_so);
+      clearTimeout(window._peNudgeT); window._peNudgeT = setTimeout(function(){ window._peNudgeT = 0; pushHistory(); }, 400);
+    }
+  }
 });
 
 /* ============================================================
@@ -1996,6 +2103,8 @@ function extractNativeText(pageNum, page, vp){
       /* Critical: stop the mousedown from bubbling to obj-layer, which would otherwise
          trigger createObjectAt() when using the text tool — this was the duplication bug */
       overlay.addEventListener('mousedown', function(e){
+        /* Images / Sign: let the click through so the picture lands here (the layer handler places it) */
+        if(PE_STATE.activeTool === 'image' || PE_STATE.activeTool === 'sign'){ e.preventDefault(); return; }
         e.stopPropagation();
       });
       overlay.addEventListener('focus', function(){
@@ -2554,16 +2663,25 @@ document.getElementById('img-file-hidden').addEventListener('change', function(e
     var dataUrl = ev.target.result;
     var imgEl = new Image();
     imgEl.onload = function(){
-      var maxW=300, maxH=240;
-      var w=imgEl.naturalWidth, h=imgEl.naturalHeight;
-      if(w>maxW){ h=h*maxW/w; w=maxW; }
-      if(h>maxH){ w=w*maxH/h; h=maxH; }
-      var obj = { id:uid(), type:'image', x:_imgPendingX, y:_imgPendingY, w:Math.round(w), h:Math.round(h), src:dataUrl };
+      /* start at the picture's print size (96 dpi), but never more than a quarter of the page,
+         centred on the spot that was clicked and kept inside the page */
+      var pg = _pePageSize(_imgPendingPage);
+      var w = imgEl.naturalWidth * 0.75 * PE_STATE.scale, h = imgEl.naturalHeight * 0.75 * PE_STATE.scale;
+      var maxW = pg.w * 0.25, maxH = pg.h * 0.2;
+      if(w > maxW){ h = h * maxW / w; w = maxW; }
+      if(h > maxH){ w = w * maxH / h; h = maxH; }
+      w = Math.round(w * 100) / 100; h = Math.round(h * 100) / 100;
+      var x = Math.min(Math.max(0, _imgPendingX - w / 2), Math.max(0, pg.w - w));
+      var y = Math.min(Math.max(0, _imgPendingY - h / 2), Math.max(0, pg.h - h));
+      var obj = { id:uid(), type:'image', x:Math.round(x), y:Math.round(y), w:w, h:h, src:dataUrl };
       getPageObjects(_imgPendingPage).push(obj);
-      pushHistory(); renderObjects(_imgPendingPage);
+      pushHistory();
       document.getElementById('img-modal').classList.remove('open');
+      /* back to Select, so the next click moves the picture instead of asking for another one */
+      setActiveTool('select');
+      renderObjects(_imgPendingPage);
       selectObj(_imgPendingPage, obj.id);
-      toast('Image inserted');
+      toast('Image added: drag to move it, pull a corner to resize');
     };
     imgEl.src = dataUrl;
   };
@@ -2713,8 +2831,23 @@ document.getElementById('btn-zoom-fit').addEventListener('click', function(){
   });
 });
 
+/* Added objects are kept in screen pixels at the current zoom, so a zoom change must
+   resize them with the page; otherwise a logo slides off its spot and saves in the wrong place */
+function _peScaleObjects(objects, f){
+  if(!objects || !isFinite(f) || f <= 0 || f === 1) return;
+  Object.keys(objects).forEach(function(pg){
+    (objects[pg] || []).forEach(function(o){
+      ['x','y','w','h','fontSize','strokeWidth','strokeW'].forEach(function(k){
+        if(typeof o[k] === 'number') o[k] = Math.round(o[k] * f * 100) / 100;
+        else if(typeof o[k] === 'string' && k === 'fontSize' && !isNaN(parseFloat(o[k]))) o[k] = Math.round(parseFloat(o[k]) * f * 100) / 100;
+      });
+    });
+  });
+}
 function setZoom(z){
   z = Math.max(0.3, Math.min(4, z));
+  var _f = z / PE_STATE.scale;
+  _peScaleObjects(PE_STATE.objects, _f);
   PE_STATE.scale = z;
   document.getElementById('zoom-label').textContent = Math.round(z*100) + '%';
   if(!PE_STATE.pdfDoc) return;
@@ -3318,7 +3451,6 @@ setActiveTool('select');
 updateUndoRedo();
 </script>
 <script src="../js/app.js?v=20261203a"></script>
-<script src="../js/header.js?v=20261111"></script>
 <section class="seo-section i2p-copy" style="max-width:800px;margin:24px auto;padding:0 20px">
     <aside class="cm-review-note" aria-label="Tool review information"><strong>PDFdukan product review</strong><span>Last updated: December 2026 · Tested on 12 PDFs, plus signatures, initials, dates and saved signatures</span><span>No fake ratings · Limits listed below</span></aside>
 
